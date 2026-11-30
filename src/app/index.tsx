@@ -1,12 +1,29 @@
-import { View, Text } from 'react-native'
-import React from 'react'
+import { ActivityIndicator, View } from 'react-native';
+import { Redirect } from 'expo-router';
+import { useAuthStore } from '../store/useAuthStore';
+import { COLORS } from '../constants/theme';
 
-const index = () => {
-  return (
-    <View>
-      <Text>index</Text>
-    </View>
-  )
+export default function IndexScreen() {
+  const { user, isAuthReady } = useAuthStore();
+
+  if (!isAuthReady) {
+    return (
+      <View
+        style={{
+          flex: 1,
+          justifyContent: 'center',
+          alignItems: 'center',
+          backgroundColor: COLORS.background,
+        }}
+      >
+        <ActivityIndicator size="large" color={COLORS.primary} />
+      </View>
+    );
+  }
+
+  if (user) {
+    return <Redirect href="/home" />;
+  }
+
+  return <Redirect href="/login" />;
 }
-
-export default index
