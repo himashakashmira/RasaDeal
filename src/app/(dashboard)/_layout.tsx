@@ -16,7 +16,7 @@ export default function DashboardLayout() {
                 options={{
                     title: 'Explore',
                     tabBarIcon: ({ color, size }) => (
-                        <Ionicons name="compass-outline" size={size} color={color} />
+                        <Ionicons name="compass-outline" size={size} color={color as string} />
                     ),
                 }}
             />
