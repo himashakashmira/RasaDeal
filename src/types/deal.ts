@@ -14,14 +14,14 @@ export interface FoodDeal {
   originalPrice: number;
   discountPrice: number;
   quantity: number;
-  pickupTime: string;      // e.g. "6:30 PM - 9:00 PM"
+  pickupTime: string;
   city: string;
   latitude?: number;
   longitude?: number;
   phone: string;
   imageUrl: string;
   status: 'available' | 'sold_out';
-  userId: string;          // Post karapu kenage UID
+  userId: string;
   createdAt: number;
 }
 

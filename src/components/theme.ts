@@ -1,7 +1,7 @@
 export const COLORS = {
-  primary: '#16A34A',       // Fresh Eco Green (Food Rescue theme)
+  primary: '#16A34A',
   primaryDark: '#15803D',
-  accent: '#F97316',        // Warm Food Orange (Discount badges)
+  accent: '#F97316',
   background: '#F8FAFC',
   card: '#FFFFFF',
   text: '#0F172A',
