@@ -1,41 +1,76 @@
-import { useEffect } from 'react';
-import { Slot, useRouter, useSegments } from 'expo-router';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { onAuthStateChanged } from 'firebase/auth';
-import { auth } from '../config/firebase';
-import { useAuthStore } from '../store/useAuthStore';
-import { COLORS } from '../constants/theme';
+import { Tabs } from "expo-router"
+import { Ionicons } from "@expo/vector-icons"
 
-export default function RootLayout() {
-    const { user, isAuthReady, setUser, setAuthReady } = useAuthStore();
-    const segments = useSegments();
-    const router = useRouter();
-
-    // listen firebase auth state
-    useEffect(() => {
-        const unsub = onAuthStateChanged(auth, (currentUser) => {
-            setUser(currentUser);
-            setAuthReady(true);
-        });
-        return unsub;
-    }, []);
-
-    // redirect when user login or logout
-    useEffect(() => {
-        if (!isAuthReady) return;
-
-        const inAuthGroup = segments[0] === '(auth)';
-
-        if (!user && !inAuthGroup) {
-            router.replace('/login');
-        } else if (user && inAuthGroup) {
-            router.replace('/home');
-        }
-    }, [user, isAuthReady, segments]);
-
+const DashboardLayout = () => {
     return (
-        <SafeAreaView style={{ flex: 1, backgroundColor: COLORS.background }}>
-            <Slot />
-        </SafeAreaView>
-    );
+        <Tabs
+            screenOptions={{
+                headerShown: false,
+                tabBarActiveTintColor: "#16A34A"
+            }}
+        >
+            <Tabs.Screen
+                name="home"
+                options={{
+                    title: "Explore",
+                    tabBarIcon: ({ color, size, focused }) => {
+                        return (
+                            <Ionicons
+                                name={focused ? "fast-food" : "fast-food-outline"}
+                                size={size}
+                                color={color as string}
+                            />
+                        )
+                    }
+                }}
+            />
+            <Tabs.Screen
+                name="add"
+                options={{
+                    title: "Post Deal",
+                    tabBarIcon: ({ color, size, focused }) => {
+                        return (
+                            <Ionicons
+                                name={focused ? "add-circle" : "add-circle-outline"}
+                                size={size}
+                                color={color as string}
+                            />
+                        )
+                    }
+                }}
+            />
+            <Tabs.Screen
+                name="orders"
+                options={{
+                    title: "Reserved",
+                    tabBarIcon: ({ color, size, focused }) => {
+                        return (
+                            <Ionicons
+                                name={focused ? "receipt" : "receipt-outline"}
+                                size={size}
+                                color={color as string}
+                            />
+                        )
+                    }
+                }}
+            />
+            <Tabs.Screen
+                name="profile"
+                options={{
+                    title: "My Deals",
+                    tabBarIcon: ({ color, size, focused }) => {
+                        return (
+                            <Ionicons
+                                name={focused ? "person" : "person-outline"}
+                                size={size}
+                                color={color as string}
+                            />
+                        )
+                    }
+                }}
+            />
+        </Tabs>
+    )
 }
+
+export default DashboardLayout
