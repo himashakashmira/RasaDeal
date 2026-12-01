@@ -1,25 +1,68 @@
-import { Tabs } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
-import { COLORS } from '../../constants/theme';
+import { Tabs } from "expo-router"
+import { Ionicons } from "@expo/vector-icons"
 
-export default function DashboardLayout() {
+const DashboardLayout = () => {
     return (
         <Tabs
             screenOptions={{
                 headerShown: false,
-                tabBarActiveTintColor: COLORS.primary,
-                tabBarInactiveTintColor: COLORS.textMuted,
+                tabBarActiveTintColor: "#16A34A"
             }}
         >
             <Tabs.Screen
                 name="home"
                 options={{
-                    title: 'Explore',
-                    tabBarIcon: ({ color, size }) => (
-                        <Ionicons name="compass-outline" size={size} color={color as string} />
-                    ),
+                    title: "Explore",
+                    tabBarIcon: ({ color, size, focused }) => (
+                        <Ionicons
+                            name={focused ? "fast-food" : "fast-food-outline"}
+                            size={size}
+                            color={color as string}
+                        />
+                    )
+                }}
+            />
+            <Tabs.Screen
+                name="add"
+                options={{
+                    title: "Post Deal",
+                    tabBarIcon: ({ color, size, focused }) => (
+                        <Ionicons
+                            name={focused ? "add-circle" : "add-circle-outline"}
+                            size={size}
+                            color={color as string}
+                        />
+                    )
+                }}
+            />
+            <Tabs.Screen
+                name="orders"
+                options={{
+                    title: "Reserved",
+                    tabBarIcon: ({ color, size, focused }) => (
+                        <Ionicons
+                            name={focused ? "receipt" : "receipt-outline"}
+                            size={size}
+                            color={color as string}
+                        />
+                    )
+                }}
+            />
+            <Tabs.Screen
+                name="profile"
+                options={{
+                    title: "My Deals",
+                    tabBarIcon: ({ color, size, focused }) => (
+                        <Ionicons
+                            name={focused ? "person" : "person-outline"}
+                            size={size}
+                            color={color as string}
+                        />
+                    )
                 }}
             />
         </Tabs>
-    );
+    )
 }
+
+export default DashboardLayout
