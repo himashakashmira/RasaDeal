@@ -6,97 +6,143 @@ import {
     getDocs,
     query,
     updateDoc,
-    where,
-} from 'firebase/firestore';
-import { db } from '../config/firebase';
-import { FoodDeal, Reservation } from '../types/deal';
+    where
+} from "firebase/firestore"
+import { db, auth } from "../config/firebase"
 
-const dealsCol = collection(db, 'deals');
-const reservationsCol = collection(db, 'reservations');
+const dealCol = collection(db, "deals")
+const reserveCol = collection(db, "reservations")
 
-// get all food deals
-export const getAllDeals = async (): Promise<FoodDeal[]> => {
-    const snapshot = await getDocs(dealsCol);
-    const list = snapshot.docs.map((d) => ({
-        id: d.id,
-        ...(d.data() as Omit<FoodDeal, 'id'>),
-    }));
-    return list.sort((a, b) => b.createdAt - a.createdAt);
-};
+export const saveDeal = async (
+    title: string,
+    shopName: string,
+    description: string,
+    category: string,
+    originalPrice: number,
+    discountPrice: number,
+    quantity: number,
+    pickupTime: string,
+    city: string,
+    phone: string,
+    imageUrl: string
+) => {
+    const user = auth.currentUser
 
-// create new food deal
-export const createDeal = async (
-    dealData: Omit<FoodDeal, 'id' | 'createdAt' | 'status'>
-): Promise<FoodDeal> => {
-    const payload = {
-        ...dealData,
-        status: 'available' as const,
-        createdAt: Date.now(),
-    };
-    const docRef = await addDoc(dealsCol, payload);
-    return { id: docRef.id, ...payload };
-};
+    await addDoc(dealCol, {
+        userId: user?.uid,
+        title,
+        shopName,
+        description,
+        category,
+        originalPrice,
+        discountPrice,
+        quantity,
+        pickupTime,
+        city,
+        phone,
+        imageUrl,
+        createAt: new Date().toISOString()
+    })
+}
 
-// update deal details
-export const updateDealById = async (
-    dealId: string,
-    updates: Partial<Omit<FoodDeal, 'id'>>
-): Promise<void> => {
-    const ref = doc(db, 'deals', dealId);
-    await updateDoc(ref, updates);
-};
+export const getAllDeals = async () => {
+    const snapshot = await getDocs(dealCol)
+    return snapshot.docs.map((d) => {
+        const id = d.id
+        const data = d.data()
+        return {
+            id,
+            userId: data.userId,
+            title: data.title,
+            shopName: data.shopName,
+            description: data.description,
+            category: data.category,
+            originalPrice: data.originalPrice,
+            discountPrice: data.discountPrice,
+            quantity: data.quantity,
+            pickupTime: data.pickupTime,
+            city: data.city,
+            phone: data.phone,
+            imageUrl: data.imageUrl,
+            createAt: data.createAt
+        }
+    })
+}
 
-// delete deal
-export const deleteDealById = async (dealId: string): Promise<void> => {
-    const ref = doc(db, 'deals', dealId);
-    await deleteDoc(ref);
-};
+export const updateDeal = async (
+    id: string,
+    title: string,
+    shopName: string,
+    discountPrice: number,
+    quantity: number,
+    pickupTime: string
+) => {
+    const docRef = doc(db, "deals", id)
+    await updateDoc(docRef, {
+        title,
+        shopName,
+        discountPrice,
+        quantity
+    })
+}
 
-// reserve a food pack
-export const createReservation = async (
-    deal: FoodDeal,
-    userId: string
-): Promise<Reservation> => {
-    const code = 'RD-' + Math.floor(1000 + Math.random() * 9000);
-    const payload: Omit<Reservation, 'id'> = {
+export const deleteDeal = async (id: string) => {
+    const docRef = doc(db, "deals", id)
+    await deleteDoc(docRef)
+}
+
+export const saveReservation = async (deal: any) => {
+    const user = auth.currentUser
+    const code = "RD-" + Math.floor(1000 + Math.random() * 9000)
+
+    await addDoc(reserveCol, {
+        userId: user?.uid,
         dealId: deal.id,
-        dealTitle: deal.title,
+        title: deal.title,
         shopName: deal.shopName,
         discountPrice: deal.discountPrice,
         pickupTime: deal.pickupTime,
         city: deal.city,
         imageUrl: deal.imageUrl,
         pickupCode: code,
-        userId,
-        status: 'reserved',
-        createdAt: Date.now(),
-    };
+        createAt: new Date().toISOString()
+    })
 
-    const docRef = await addDoc(reservationsCol, payload);
+    // reduce qty by 1
+    if (deal.quantity > 0) {
+        const docRef = doc(db, "deals", deal.id)
+        await updateDoc(docRef, {
+            quantity: deal.quantity - 1
+        })
+    }
+}
 
-    // reduce deal quantity by 1
-    const newQty = Math.max(0, deal.quantity - 1);
-    await updateDealById(deal.id, {
-        quantity: newQty,
-        status: newQty === 0 ? 'sold_out' : 'available',
-    });
+export const getMyReservations = async () => {
+    const user = auth.currentUser
+    if (!user) return []
 
-    return { id: docRef.id, ...payload };
-};
+    const q = query(reserveCol, where("userId", "==", user?.uid))
+    const snapshot = await getDocs(q)
 
-// get user reservations
-export const getUserReservations = async (userId: string): Promise<Reservation[]> => {
-    const q = query(reservationsCol, where('userId', '==', userId));
-    const snapshot = await getDocs(q);
-    const list = snapshot.docs.map((d) => ({
-        id: d.id,
-        ...(d.data() as Omit<Reservation, 'id'>),
-    }));
-    return list.sort((a, b) => b.createdAt - a.createdAt);
-};
+    return snapshot.docs.map((d) => {
+        const id = d.id
+        const data = d.data()
+        return {
+            id,
+            dealId: data.dealId,
+            title: data.title,
+            shopName: data.shopName,
+            discountPrice: data.discountPrice,
+            pickupTime: data.pickupTime,
+            city: data.city,
+            imageUrl: data.imageUrl,
+            pickupCode: data.pickupCode,
+            createAt: data.createAt
+        }
+    })
+}
 
-// cancel reservation
-export const removeReservationById = async (reservationId: string): Promise<void> => {
-    const ref = doc(db, 'reservations', reservationId);
-    await deleteDoc(ref);
-};
+export const deleteReservation = async (id: string) => {
+    const docRef = doc(db, "reservations", id)
+    await deleteDoc(docRef)
+}
