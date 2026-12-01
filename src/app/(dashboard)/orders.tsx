@@ -1,0 +1,161 @@
+import React, { useEffect } from "react"
+import {
+    View,
+    Text,
+    FlatList,
+    Image,
+    TouchableOpacity,
+    StyleSheet,
+    Alert,
+    ActivityIndicator
+} from "react-native"
+import { Ionicons } from "@expo/vector-icons"
+import Animated, { FadeInUp } from "react-native-reanimated"
+import { useDealStore } from "../../store/useDealStore"
+import { deleteReservation } from "../../services/dealService"
+import { COLORS } from "../../constants/theme"
+
+const OrdersScreen = () => {
+    const { reservations, loading, fetchReservations } = useDealStore()
+
+    useEffect(() => {
+        fetchReservations()
+    }, [])
+
+    const handleCancel = (id: string) => {
+        Alert.alert("Cancel Reservation", "Do you want to cancel this pickup?", [
+            { text: "No", style: "cancel" },
+            {
+                text: "Yes, Cancel",
+                style: "destructive",
+                onPress: async () => {
+                    try {
+                        await deleteReservation(id)
+                        fetchReservations()
+                    } catch (err) {
+                        console.error(err)
+                    }
+                }
+            }
+        ])
+    }
+
+    return (
+        <View style={styles.container}>
+            <View style={styles.header}>
+                <Text style={styles.title}>Reserved Packs 🎟️</Text>
+                <Text style={styles.sub}>Show your pickup code at the shop counter</Text>
+            </View>
+
+            {loading ? (
+                <View style={styles.center}>
+                    <ActivityIndicator size="large" color={COLORS.primary} />
+                </View>
+            ) : (
+                <FlatList
+                    data={reservations}
+                    keyExtractor={(item: any) => item.id}
+                    contentContainerStyle={styles.list}
+                    ListEmptyComponent={
+                        <View style={styles.emptyBox}>
+                            <Ionicons name="receipt-outline" size={52} color={COLORS.textMuted} />
+                            <Text style={styles.emptyTitle}>No Reserved Packs Yet</Text>
+                            <Text style={styles.emptySub}>
+                                Go to Explore tab and reserve a food pack to see your pickup ticket here.
+                            </Text>
+                        </View>
+                    }
+                    renderItem={({ item, index }: any) => (
+                        <Animated.View
+                            entering={FadeInUp.duration(450).delay(index * 80)}
+                            style={styles.card}
+                        >
+                            <View style={styles.topRow}>
+                                <Image source={{ uri: item.imageUrl }} style={styles.img} />
+                                <View style={styles.info}>
+                                    <Text style={styles.shop}>{item.shopName}</Text>
+                                    <Text style={styles.dealTitle} numberOfLines={1}>
+                                        {item.title}
+                                    </Text>
+                                    <Text style={styles.time}>Pickup: {item.pickupTime}</Text>
+                                    <Text style={styles.price}>Pay at Shop: Rs. {item.discountPrice}</Text>
+                                </View>
+                            </View>
+
+                            <View style={styles.ticketRow}>
+                                <View style={styles.codeBox}>
+                                    <Text style={styles.codeLabel}>PICKUP CODE</Text>
+                                    <Text style={styles.codeValue}>{item.pickupCode}</Text>
+                                </View>
+
+                                <TouchableOpacity
+                                    style={styles.cancelBtn}
+                                    onPress={() => handleCancel(item.id)}
+                                >
+                                    <Ionicons name="trash-outline" size={18} color={COLORS.danger} />
+                                    <Text style={styles.cancelText}>Cancel</Text>
+                                </TouchableOpacity>
+                            </View>
+                        </Animated.View>
+                    )}
+                />
+            )}
+        </View>
+    )
+}
+
+const styles = StyleSheet.create({
+    container: { flex: 1, backgroundColor: COLORS.background },
+    header: { padding: 20, backgroundColor: "#FFFFFF", borderBottomWidth: 1, borderBottomColor: COLORS.border },
+    title: { fontSize: 24, fontWeight: "800", color: COLORS.text },
+    sub: { fontSize: 13, color: COLORS.textMuted, marginTop: 3 },
+    center: { flex: 1, justifyContent: "center", alignItems: "center" },
+    list: { padding: 16 },
+    card: {
+        backgroundColor: "#FFFFFF",
+        borderRadius: 18,
+        padding: 14,
+        marginBottom: 14,
+        borderWidth: 1,
+        borderColor: COLORS.border
+    },
+    topRow: { flexDirection: "row", gap: 12 },
+    img: { width: 78, height: 78, borderRadius: 12 },
+    info: { flex: 1, justifyContent: "center" },
+    shop: { fontSize: 12, fontWeight: "700", color: COLORS.primary },
+    dealTitle: { fontSize: 16, fontWeight: "800", color: COLORS.text, marginTop: 2 },
+    time: { fontSize: 12, color: COLORS.accent, fontWeight: "600", marginTop: 3 },
+    price: { fontSize: 14, fontWeight: "800", color: COLORS.text, marginTop: 4 },
+    ticketRow: {
+        flexDirection: "row",
+        justifyContent: "space-between",
+        alignItems: "center",
+        marginTop: 12,
+        paddingTop: 12,
+        borderTopWidth: 1,
+        borderTopColor: COLORS.border
+    },
+    codeBox: {
+        backgroundColor: COLORS.successLight,
+        paddingHorizontal: 14,
+        paddingVertical: 6,
+        borderRadius: 10
+    },
+    codeLabel: { fontSize: 10, fontWeight: "700", color: COLORS.primaryDark },
+    codeValue: { fontSize: 17, fontWeight: "900", color: COLORS.primary, letterSpacing: 1 },
+    cancelBtn: {
+        flexDirection: "row",
+        alignItems: "center",
+        backgroundColor: "#FEE2E2",
+        paddingHorizontal: 12,
+        paddingVertical: 8,
+        borderRadius: 10,
+        gap: 5
+    },
+    cancelText: { color: COLORS.danger, fontWeight: "700", fontSize: 13 },
+    emptyBox: { alignItems: "center", paddingVertical: 60, paddingHorizontal: 24 },
+    emptyTitle: { fontSize: 18, fontWeight: "700", color: COLORS.text, marginTop: 12 },
+    emptySub: { fontSize: 13, color: COLORS.textMuted, textAlign: "center", marginTop: 6 }
+})
+
+export default OrdersScreen
