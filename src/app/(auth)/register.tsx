@@ -75,7 +75,7 @@ const RegisterScreen = () => {
                             <Ionicons name="person-outline" size={20} color={COLORS.textMuted} />
                             <TextInput
                                 style={styles.input}
-                                placeholder="Himasha Kashmira"
+                                placeholder="Enter your full Name"
                                 placeholderTextColor={COLORS.textMuted}
                                 value={name}
                                 onChangeText={(t) => {
@@ -167,7 +167,7 @@ const styles = StyleSheet.create({
     logoImg: {
         width: 240,
         height: 165,
-        marginVertical: -12
+        marginVertical: 0
     },
     brand: { fontSize: 26, fontWeight: "800", color: COLORS.text },
     headerSub: {

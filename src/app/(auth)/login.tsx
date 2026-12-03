@@ -138,7 +138,7 @@ const styles = StyleSheet.create({
     logoImg: {
         width: 310,
         height: 215,
-        marginVertical: -14
+        marginVertical: 10
     },
     title: { fontSize: 28, fontWeight: "800", color: COLORS.text, textAlign: "center" },
     sub: {
