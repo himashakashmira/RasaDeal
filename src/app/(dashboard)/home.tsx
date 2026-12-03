@@ -1,47 +1,140 @@
-import React, { useEffect, useState } from "react"
+import React, { useEffect, useState, useCallback } from "react"
 import {
     View,
     Text,
     FlatList,
     Image,
-    ImageBackground,
     TextInput,
     TouchableOpacity,
     StyleSheet,
     ActivityIndicator,
     Alert,
-    Linking
+    Linking,
+    Modal,
+    ScrollView
 } from "react-native"
 import { Ionicons } from "@expo/vector-icons"
+import { useRouter } from "expo-router"
 import Animated, { FadeInDown, FadeInUp } from "react-native-reanimated"
 import { useDealStore } from "../../store/useDealStore"
 import { useAuthStore } from "../../store/useAuthStore"
 import { saveDeal, saveReservation } from "../../services/dealService"
 import { COLORS, CATEGORIES } from "../../constants/theme"
 
-const BANNER_IMG =
-    "https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=1000&q=80"
+const FLASH_IMG =
+    "https://images.unsplash.com/photo-1513104890138-7c749659a591?auto=format&fit=crop&w=600&q=80"
+
+// get icon for each category
+const getCatIcon = (cat: string) => {
+    if (cat === "Bakery") return "cafe"
+    if (cat === "Rice & Curry") return "restaurant"
+    if (cat === "Cafe & Snacks") return "fast-food"
+    if (cat === "Sweets") return "ice-cream"
+    if (cat === "Groceries") return "basket"
+    return "grid"
+}
+
+// memoized card to stop extra re-renders
+const DealCard = React.memo(({ item, index, onOpen }: any) => {
+    const offPercent =
+        item.originalPrice > 0
+            ? Math.round(((item.originalPrice - item.discountPrice) / item.originalPrice) * 100)
+            : 50
+
+    return (
+        <Animated.View entering={FadeInUp.duration(450).delay(index * 80)}>
+            <TouchableOpacity
+                style={styles.card}
+                activeOpacity={0.9}
+                onPress={() => onOpen(item)}
+            >
+                <View style={styles.imgWrap}>
+                    <Image source={{ uri: item.imageUrl }} style={styles.cardImg} resizeMode="cover" />
+                    <View style={styles.discountBadge}>
+                        <Text style={styles.discountText}>{offPercent}% OFF</Text>
+                    </View>
+                    <View style={styles.heartCircle}>
+                        <Ionicons name="heart-outline" size={18} color="#FFFFFF" />
+                    </View>
+                </View>
+
+                <View style={styles.cardBody}>
+                    <Text style={styles.dealTitle} numberOfLines={1}>
+                        {item.title}
+                    </Text>
+                    <Text style={styles.shopSub}>
+                        {item.shopName} • {item.city}
+                    </Text>
+
+                    <View style={styles.cardBottom}>
+                        <View style={styles.priceRow}>
+                            <Text style={styles.newPrice}>Rs. {item.discountPrice}</Text>
+                            <Text style={styles.oldPrice}>Rs. {item.originalPrice}</Text>
+                        </View>
+
+                        <View
+                            style={[
+                                styles.timePill,
+                                item.quantity <= 0 && { backgroundColor: "#FEE2E2" }
+                            ]}
+                        >
+                            <Ionicons
+                                name="time-outline"
+                                size={13}
+                                color={item.quantity > 0 ? COLORS.primary : COLORS.danger}
+                            />
+                            <Text
+                                style={[
+                                    styles.timePillText,
+                                    item.quantity <= 0 && { color: COLORS.danger }
+                                ]}
+                            >
+                                {item.quantity > 0 ? `${item.quantity} left` : "Sold Out"}
+                            </Text>
+                        </View>
+                    </View>
+                </View>
+            </TouchableOpacity>
+        </Animated.View>
+    )
+})
 
 const HomeScreen = () => {
+    const router = useRouter()
     const { user } = useAuthStore()
     const { deals, loading, fetchDeals, fetchReservations } = useDealStore()
 
     const [search, setSearch] = useState("")
     const [selectedCat, setSelectedCat] = useState("All")
+    const [refreshing, setRefreshing] = useState(false)
+
+    // detail modal & success ticket states
+    const [selectedDeal, setSelectedDeal] = useState<any>(null)
+    const [pickQty, setPickQty] = useState(1)
+    const [reserving, setReserving] = useState(false)
+    const [successCode, setSuccessCode] = useState("")
 
     useEffect(() => {
         fetchDeals()
     }, [])
 
-    // filter deals by search and category
-    const filteredDeals = deals.filter((item: any) => {
-        const matchCat = selectedCat === "All" || item.category === selectedCat
-        const matchSearch =
-            item.title?.toLowerCase().includes(search.toLowerCase()) ||
-            item.shopName?.toLowerCase().includes(search.toLowerCase()) ||
-            item.city?.toLowerCase().includes(search.toLowerCase())
-        return matchCat && matchSearch
-    })
+    // pull to refresh handler
+    const handleRefresh = useCallback(async () => {
+        setRefreshing(true)
+        await fetchDeals()
+        setRefreshing(false)
+    }, [])
+
+    const handleOpenDeal = useCallback((item: any) => {
+        setPickQty(1)
+        setSelectedDeal(item)
+    }, [])
+
+    // open google maps for shop location
+    const handleOpenMaps = (item: any) => {
+        const query = encodeURIComponent(`${item.shopName} ${item.city} Sri Lanka`)
+        Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${query}`)
+    }
 
     // reserve food pack
     const handleReserve = async (item: any) => {
@@ -50,13 +143,17 @@ const HomeScreen = () => {
             return
         }
         try {
-            await saveReservation(item)
+            setReserving(true)
+            const code: any = await saveReservation(item)
             await fetchDeals()
             await fetchReservations()
-            Alert.alert("Reserved! 🎉", "Check the Reserved tab for your pickup code.")
+            setSelectedDeal(null)
+            setSuccessCode(typeof code === "string" && code ? code : `RD-${Math.floor(1000 + Math.random() * 9000)}`)
         } catch (err) {
             console.error(err)
             Alert.alert("Error", "Could not reserve deal.")
+        } finally {
+            setReserving(false)
         }
     }
 
@@ -108,72 +205,135 @@ const HomeScreen = () => {
         }
     }
 
+    // filter deals by search and category
+    const filteredDeals = deals.filter((item: any) => {
+        const matchCat = selectedCat === "All" || item.category === selectedCat
+        const matchSearch =
+            item.title?.toLowerCase().includes(search.toLowerCase()) ||
+            item.shopName?.toLowerCase().includes(search.toLowerCase()) ||
+            item.city?.toLowerCase().includes(search.toLowerCase())
+        return matchCat && matchSearch
+    })
+
+    const detailOffPercent =
+        selectedDeal && selectedDeal.originalPrice > 0
+            ? Math.round(
+                ((selectedDeal.originalPrice - selectedDeal.discountPrice) /
+                    selectedDeal.originalPrice) *
+                100
+            )
+            : 50
+
     return (
         <View style={styles.container}>
-            <Animated.View entering={FadeInDown.duration(500)}>
-                <ImageBackground source={{ uri: BANNER_IMG }} style={styles.banner} resizeMode="cover">
-                    <View style={styles.bannerOverlay}>
-                        <View style={styles.topRow}>
-                            <View>
-                                <Text style={styles.greet}>
-                                    Hello, {user?.displayName || "Food Saver"} 👋
-                                </Text>
-                                <Text style={styles.heroTitle}>Rescue Fresh Food</Text>
-                            </View>
-                            <TouchableOpacity style={styles.refreshBtn} onPress={fetchDeals}>
-                                <Ionicons name="refresh" size={20} color="#fff" />
-                            </TouchableOpacity>
-                        </View>
+            <FlatList
+                data={filteredDeals}
+                keyExtractor={(item: any) => item.id}
+                contentContainerStyle={styles.listContent}
+                showsVerticalScrollIndicator={false}
+                refreshing={refreshing}
+                onRefresh={handleRefresh}
+                ListHeaderComponent={
+                    <View>
+                        <Animated.View entering={FadeInDown.duration(500)} style={styles.greenHeader}>
+                            <View style={styles.topBar}>
+                                <View style={styles.locWrap}>
+                                    <Ionicons name="location" size={18} color="#FFFFFF" />
+                                    <Text style={styles.locText}>Sri Lanka •</Text>
+                                    <Text style={styles.userGreet}>
+                                        Hi, {user?.displayName?.split(" ")[0] || "Saver"}
+                                    </Text>
+                                </View>
 
-                        <View style={styles.searchBox}>
-                            <Ionicons name="search" size={20} color={COLORS.textMuted} />
-                            <TextInput
-                                style={styles.searchInput}
-                                placeholder="Search food, shop or town..."
-                                placeholderTextColor={COLORS.textMuted}
-                                value={search}
-                                onChangeText={setSearch}
-                            />
-                            {search.length > 0 && (
-                                <TouchableOpacity onPress={() => setSearch("")}>
-                                    <Ionicons name="close-circle" size={18} color={COLORS.textMuted} />
+                                <TouchableOpacity style={styles.bellBtn} onPress={fetchDeals}>
+                                    <Ionicons name="notifications" size={19} color="#FFFFFF" />
+                                    <View style={styles.bellDot} />
                                 </TouchableOpacity>
-                            )}
+                            </View>
+
+                            <View style={styles.searchBar}>
+                                <Ionicons name="search" size={19} color={COLORS.textMuted} />
+                                <TextInput
+                                    style={styles.searchInput}
+                                    placeholder="Search for food deals..."
+                                    placeholderTextColor={COLORS.textMuted}
+                                    value={search}
+                                    onChangeText={setSearch}
+                                />
+                                {search.length > 0 && (
+                                    <TouchableOpacity onPress={() => setSearch("")}>
+                                        <Ionicons name="close-circle" size={18} color={COLORS.textMuted} />
+                                    </TouchableOpacity>
+                                )}
+                            </View>
+
+                            <View style={styles.flashCard}>
+                                <View style={styles.flashLeft}>
+                                    <View style={styles.flashTag}>
+                                        <Text style={styles.flashTagText}>Flash Deal 🔥</Text>
+                                    </View>
+                                    <Text style={styles.flashTitle}>Up to{"\n"}60% OFF</Text>
+                                    <Text style={styles.flashSub}>Rescue tonight&apos;s fresh surplus</Text>
+                                    <View style={styles.timerBox}>
+                                        <Text style={styles.timerText}>01 : 23 : 45</Text>
+                                    </View>
+                                </View>
+                                <Image source={{ uri: FLASH_IMG }} style={styles.flashImg} />
+                            </View>
+                        </Animated.View>
+
+                        <FlatList
+                            horizontal
+                            showsHorizontalScrollIndicator={false}
+                            data={CATEGORIES}
+                            keyExtractor={(item) => item}
+                            contentContainerStyle={styles.catList}
+                            renderItem={({ item }) => {
+                                const active = selectedCat === item
+                                return (
+                                    <TouchableOpacity
+                                        style={styles.catItem}
+                                        onPress={() => setSelectedCat(item)}
+                                    >
+                                        <View
+                                            style={[
+                                                styles.catIconBox,
+                                                active && styles.catIconBoxActive
+                                            ]}
+                                        >
+                                            <Ionicons
+                                                name={getCatIcon(item) as any}
+                                                size={22}
+                                                color={active ? "#FFFFFF" : COLORS.accent}
+                                            />
+                                        </View>
+                                        <Text
+                                            style={[
+                                                styles.catLabel,
+                                                active && styles.catLabelActive
+                                            ]}
+                                        >
+                                            {item}
+                                        </Text>
+                                    </TouchableOpacity>
+                                )
+                            }}
+                        />
+
+                        <View style={styles.secHeader}>
+                            <Text style={styles.secTitle}>Today&apos;s Deals</Text>
+                            <TouchableOpacity onPress={() => setSelectedCat("All")}>
+                                <Text style={styles.seeAll}>See All →</Text>
+                            </TouchableOpacity>
                         </View>
                     </View>
-                </ImageBackground>
-
-                <FlatList
-                    horizontal
-                    showsHorizontalScrollIndicator={false}
-                    data={CATEGORIES}
-                    keyExtractor={(item) => item}
-                    contentContainerStyle={styles.catList}
-                    renderItem={({ item }) => {
-                        const active = selectedCat === item
-                        return (
-                            <TouchableOpacity
-                                style={[styles.catChip, active && styles.catChipActive]}
-                                onPress={() => setSelectedCat(item)}
-                            >
-                                <Text style={[styles.catText, active && styles.catTextActive]}>{item}</Text>
-                            </TouchableOpacity>
-                        )
-                    }}
-                />
-            </Animated.View>
-
-            {loading ? (
-                <View style={styles.center}>
-                    <ActivityIndicator size="large" color={COLORS.primary} />
-                </View>
-            ) : (
-                <FlatList
-                    data={filteredDeals}
-                    keyExtractor={(item: any) => item.id}
-                    contentContainerStyle={styles.listContent}
-                    showsVerticalScrollIndicator={false}
-                    ListEmptyComponent={
+                }
+                ListEmptyComponent={
+                    loading ? (
+                        <View style={styles.center}>
+                            <ActivityIndicator size="large" color={COLORS.primary} />
+                        </View>
+                    ) : (
                         <View style={styles.emptyBox}>
                             <Ionicons name="fast-food-outline" size={54} color={COLORS.textMuted} />
                             <Text style={styles.emptyTitle}>No Food Deals Found</Text>
@@ -185,210 +345,367 @@ const HomeScreen = () => {
                                 <Text style={styles.sampleBtnText}>Load Demo Food Deals</Text>
                             </TouchableOpacity>
                         </View>
-                    }
-                    renderItem={({ item, index }: any) => {
-                        const offPercent =
-                            item.originalPrice > 0
-                                ? Math.round(((item.originalPrice - item.discountPrice) / item.originalPrice) * 100)
-                                : 50
+                    )
+                }
+                renderItem={({ item, index }: any) => (
+                    <View style={styles.cardPad}>
+                        <DealCard item={item} index={index} onOpen={handleOpenDeal} />
+                    </View>
+                )}
+            />
 
-                        return (
-                            <Animated.View
-                                entering={FadeInUp.duration(500).delay(index * 90)}
-                                style={styles.card}
-                            >
-                                <View style={styles.imgWrap}>
-                                    <Image source={{ uri: item.imageUrl }} style={styles.cardImg} resizeMode="cover" />
-                                    <View style={styles.discountBadge}>
-                                        <Text style={styles.discountText}>{offPercent}% OFF</Text>
-                                    </View>
-                                    <View
-                                        style={[
-                                            styles.qtyBadge,
-                                            item.quantity <= 0 && { backgroundColor: COLORS.danger }
-                                        ]}
+            {/* Deal Details Modal (Mockup Screen 5) */}
+            <Modal visible={!!selectedDeal} animationType="slide" transparent>
+                <View style={styles.modalWrap}>
+                    {selectedDeal && (
+                        <View style={styles.detailContainer}>
+                            <ScrollView bounces={false} showsVerticalScrollIndicator={false}>
+                                <View style={styles.detailHero}>
+                                    <Image
+                                        source={{ uri: selectedDeal.imageUrl }}
+                                        style={styles.detailImg}
+                                        resizeMode="cover"
+                                    />
+                                    <TouchableOpacity
+                                        style={styles.backFab}
+                                        onPress={() => setSelectedDeal(null)}
                                     >
-                                        <Text style={styles.qtyText}>
-                                            {item.quantity > 0 ? `${item.quantity} Left` : "Sold Out"}
-                                        </Text>
-                                    </View>
+                                        <Ionicons name="arrow-back" size={22} color="#FFFFFF" />
+                                    </TouchableOpacity>
                                 </View>
 
-                                <View style={styles.cardBody}>
-                                    <View style={styles.shopRow}>
-                                        <Text style={styles.shopName}>{item.shopName}</Text>
-                                        <View style={styles.cityRow}>
-                                            <Ionicons name="location" size={14} color={COLORS.primary} />
-                                            <Text style={styles.cityText}>{item.city}</Text>
+                                <View style={styles.detailSheet}>
+                                    <View style={styles.detailTopRow}>
+                                        <View style={{ flex: 1 }}>
+                                            <Text style={styles.detailTitle}>{selectedDeal.title}</Text>
+                                            <Text style={styles.detailShop}>{selectedDeal.shopName}</Text>
+                                        </View>
+                                        <View style={styles.greenOffPill}>
+                                            <Text style={styles.greenOffText}>{detailOffPercent}% OFF</Text>
                                         </View>
                                     </View>
 
-                                    <Text style={styles.dealTitle}>{item.title}</Text>
-                                    <Text style={styles.dealDesc} numberOfLines={2}>
-                                        {item.description}
-                                    </Text>
-
-                                    <View style={styles.timeRow}>
-                                        <Ionicons name="time-outline" size={15} color={COLORS.accent} />
-                                        <Text style={styles.timeText}>Pickup: {item.pickupTime}</Text>
+                                    <View style={styles.ratingRow}>
+                                        <Ionicons name="star" size={15} color="#F59E0B" />
+                                        <Text style={styles.ratingText}>4.8 (Fresh Quality Verified)</Text>
+                                        <Text style={styles.cityDot}>• {selectedDeal.city}</Text>
                                     </View>
 
-                                    <View style={styles.bottomRow}>
-                                        <View>
-                                            <Text style={styles.oldPrice}>Rs. {item.originalPrice}</Text>
-                                            <Text style={styles.newPrice}>Rs. {item.discountPrice}</Text>
+                                    <View style={styles.detailPriceRow}>
+                                        <Text style={styles.detailNewPrice}>
+                                            Rs. {selectedDeal.discountPrice}
+                                        </Text>
+                                        <Text style={styles.detailOldPrice}>
+                                            Rs. {selectedDeal.originalPrice}
+                                        </Text>
+                                    </View>
+
+                                    <View style={styles.infoGrid}>
+                                        <View style={styles.infoCard}>
+                                            <View style={styles.infoIconCircle}>
+                                                <Ionicons name="alarm-outline" size={20} color={COLORS.danger} />
+                                            </View>
+                                            <View>
+                                                <Text style={styles.infoSmall}>Pickup Window</Text>
+                                                <Text style={styles.infoBold}>{selectedDeal.pickupTime}</Text>
+                                            </View>
                                         </View>
 
-                                        <View style={styles.actionRow}>
-                                            {item.phone ? (
-                                                <TouchableOpacity
-                                                    style={styles.callBtn}
-                                                    onPress={() => Linking.openURL(`tel:${item.phone}`)}
-                                                >
-                                                    <Ionicons name="call-outline" size={19} color={COLORS.primary} />
-                                                </TouchableOpacity>
-                                            ) : null}
-
-                                            <TouchableOpacity
+                                        <View style={styles.infoCard}>
+                                            <View
                                                 style={[
-                                                    styles.reserveBtn,
-                                                    item.quantity <= 0 && { backgroundColor: COLORS.textMuted }
+                                                    styles.infoIconCircle,
+                                                    { backgroundColor: COLORS.accentLight }
                                                 ]}
-                                                onPress={() => handleReserve(item)}
-                                                disabled={item.quantity <= 0}
                                             >
-                                                <Text style={styles.reserveBtnText}>
-                                                    {item.quantity > 0 ? "Reserve Bag" : "Sold Out"}
+                                                <Ionicons name="cube-outline" size={20} color={COLORS.accent} />
+                                            </View>
+                                            <View>
+                                                <Text style={styles.infoSmall}>Available</Text>
+                                                <Text style={styles.infoBold}>
+                                                    {selectedDeal.quantity} packs left
                                                 </Text>
+                                            </View>
+                                        </View>
+                                    </View>
+
+                                    <Text style={styles.descHeading}>Description</Text>
+                                    <Text style={styles.descBody}>{selectedDeal.description}</Text>
+
+                                    <View style={styles.quickActionRow}>
+                                        <TouchableOpacity
+                                            style={styles.mapBtn}
+                                            onPress={() => handleOpenMaps(selectedDeal)}
+                                        >
+                                            <Ionicons name="navigate-outline" size={18} color={COLORS.primary} />
+                                            <Text style={styles.mapBtnText}>Directions</Text>
+                                        </TouchableOpacity>
+
+                                        {selectedDeal.phone ? (
+                                            <TouchableOpacity
+                                                style={styles.callShopBtn}
+                                                onPress={() => Linking.openURL(`tel:${selectedDeal.phone}`)}
+                                            >
+                                                <Ionicons name="call-outline" size={18} color={COLORS.accent} />
+                                                <Text style={styles.callShopText}>Call Shop</Text>
+                                            </TouchableOpacity>
+                                        ) : null}
+                                    </View>
+
+                                    <View style={styles.qtyRow}>
+                                        <Text style={styles.qtyLabel}>Quantity</Text>
+                                        <View style={styles.qtyControl}>
+                                            <TouchableOpacity
+                                                style={styles.qtyBtn}
+                                                onPress={() => setPickQty(Math.max(1, pickQty - 1))}
+                                            >
+                                                <Ionicons name="remove" size={18} color={COLORS.text} />
+                                            </TouchableOpacity>
+                                            <Text style={styles.qtyValue}>{pickQty}</Text>
+                                            <TouchableOpacity
+                                                style={styles.qtyBtn}
+                                                onPress={() =>
+                                                    setPickQty(
+                                                        Math.min(selectedDeal.quantity || 1, pickQty + 1)
+                                                    )
+                                                }
+                                            >
+                                                <Ionicons name="add" size={18} color={COLORS.text} />
                                             </TouchableOpacity>
                                         </View>
                                     </View>
+
+                                    <TouchableOpacity
+                                        style={[
+                                            styles.reserveNowBtn,
+                                            selectedDeal.quantity <= 0 && {
+                                                backgroundColor: COLORS.textMuted
+                                            }
+                                        ]}
+                                        disabled={selectedDeal.quantity <= 0 || reserving}
+                                        onPress={() => handleReserve(selectedDeal)}
+                                    >
+                                        {reserving ? (
+                                            <ActivityIndicator color="#FFFFFF" />
+                                        ) : (
+                                            <Text style={styles.reserveNowText}>
+                                                {selectedDeal.quantity > 0
+                                                    ? `Reserve Now • Rs. ${selectedDeal.discountPrice * pickQty}`
+                                                    : "Sold Out"}
+                                            </Text>
+                                        )}
+                                    </TouchableOpacity>
                                 </View>
-                            </Animated.View>
-                        )
-                    }}
-                />
-            )}
+                            </ScrollView>
+                        </View>
+                    )}
+                </View>
+            </Modal>
+
+            {/* Reservation Success Ticket Modal (Mockup Screen 6) */}
+            <Modal visible={!!successCode} animationType="fade" transparent>
+                <View style={styles.successOverlay}>
+                    <View style={styles.successCard}>
+                        <View style={styles.checkCircle}>
+                            <Ionicons name="checkmark" size={42} color="#FFFFFF" />
+                        </View>
+
+                        <Text style={styles.successTitle}>Reservation{"\n"}Successful!</Text>
+                        <Text style={styles.successSub}>
+                            Your reservation has been confirmed.{"\n"}Show this code at the shop.
+                        </Text>
+
+                        <View style={styles.qrTicketBox}>
+                            <Text style={styles.ticketCodeText}>{successCode}</Text>
+                            <Ionicons name="qr-code-outline" size={115} color={COLORS.text} />
+                        </View>
+
+                        <TouchableOpacity
+                            style={styles.viewOrdersBtn}
+                            onPress={() => {
+                                setSuccessCode("")
+                                router.push("/orders")
+                            }}
+                        >
+                            <Text style={styles.viewOrdersText}>View My Reservations</Text>
+                        </TouchableOpacity>
+
+                        <TouchableOpacity
+                            style={styles.backHomeBtn}
+                            onPress={() => setSuccessCode("")}
+                        >
+                            <Text style={styles.backHomeText}>Back to Home</Text>
+                        </TouchableOpacity>
+                    </View>
+                </View>
+            </Modal>
         </View>
     )
 }
 
 const styles = StyleSheet.create({
     container: { flex: 1, backgroundColor: COLORS.background },
-    banner: { width: "100%", height: 185 },
-    bannerOverlay: {
-        flex: 1,
-        backgroundColor: "rgba(15, 23, 42, 0.65)",
-        paddingHorizontal: 20,
-        paddingTop: 22,
-        paddingBottom: 18,
-        justifyContent: "space-between"
+    listContent: { paddingBottom: 28 },
+    greenHeader: {
+        backgroundColor: COLORS.primary,
+        borderBottomLeftRadius: 28,
+        borderBottomRightRadius: 28,
+        paddingHorizontal: 18,
+        paddingTop: 14,
+        paddingBottom: 22
     },
-    topRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-    greet: { color: "#E2E8F0", fontSize: 13, fontWeight: "600" },
-    heroTitle: { color: "#FFFFFF", fontSize: 26, fontWeight: "800", marginTop: 2 },
-    refreshBtn: {
-        width: 40,
-        height: 40,
-        borderRadius: 20,
-        backgroundColor: "rgba(255,255,255,0.2)",
+    topBar: {
+        flexDirection: "row",
+        justifyContent: "space-between",
+        alignItems: "center",
+        marginBottom: 14
+    },
+    locWrap: { flexDirection: "row", alignItems: "center", gap: 5 },
+    locText: { color: "#FFFFFF", fontSize: 15, fontWeight: "800" },
+    userGreet: { color: "#A7F3D0", fontSize: 14, fontWeight: "700" },
+    bellBtn: {
+        width: 38,
+        height: 38,
+        borderRadius: 19,
+        backgroundColor: "rgba(255,255,255,0.15)",
         justifyContent: "center",
         alignItems: "center"
     },
-    searchBox: {
+    bellDot: {
+        position: "absolute",
+        top: 8,
+        right: 9,
+        width: 8,
+        height: 8,
+        borderRadius: 4,
+        backgroundColor: COLORS.accent
+    },
+    searchBar: {
         flexDirection: "row",
         alignItems: "center",
         backgroundColor: "#FFFFFF",
-        borderRadius: 14,
-        paddingHorizontal: 14,
+        borderRadius: 24,
+        paddingHorizontal: 16,
         height: 48,
-        gap: 10
+        gap: 10,
+        marginBottom: 16
     },
     searchInput: { flex: 1, fontSize: 14, color: COLORS.text },
-    catList: { paddingHorizontal: 16, paddingVertical: 12, gap: 8 },
-    catChip: {
-        paddingHorizontal: 16,
-        paddingVertical: 8,
-        borderRadius: 20,
+    flashCard: {
+        flexDirection: "row",
+        backgroundColor: "#291811",
+        borderRadius: 22,
+        padding: 16,
+        alignItems: "center",
+        justifyContent: "space-between",
+        overflow: "hidden"
+    },
+    flashLeft: { flex: 1, paddingRight: 10 },
+    flashTag: {
+        backgroundColor: COLORS.accent,
+        alignSelf: "flex-start",
+        paddingHorizontal: 10,
+        paddingVertical: 4,
+        borderRadius: 12,
+        marginBottom: 6
+    },
+    flashTagText: { color: "#FFFFFF", fontSize: 11, fontWeight: "800" },
+    flashTitle: { color: "#FFFFFF", fontSize: 24, fontWeight: "900", lineHeight: 28 },
+    flashSub: { color: "#FDBA74", fontSize: 11, fontWeight: "600", marginTop: 4 },
+    timerBox: {
         backgroundColor: "#FFFFFF",
+        alignSelf: "flex-start",
+        paddingHorizontal: 12,
+        paddingVertical: 5,
+        borderRadius: 10,
+        marginTop: 10
+    },
+    timerText: { color: COLORS.text, fontSize: 13, fontWeight: "900", letterSpacing: 0.5 },
+    flashImg: { width: 115, height: 115, borderRadius: 58, borderWidth: 3, borderColor: COLORS.accent },
+    catList: { paddingHorizontal: 18, paddingTop: 18, paddingBottom: 8, gap: 14 },
+    catItem: { alignItems: "center", marginRight: 12 },
+    catIconBox: {
+        width: 54,
+        height: 54,
+        borderRadius: 18,
+        backgroundColor: "#FFFFFF",
+        justifyContent: "center",
+        alignItems: "center",
         borderWidth: 1,
         borderColor: COLORS.border,
-        marginRight: 8
+        marginBottom: 6
     },
-    catChipActive: { backgroundColor: COLORS.primary, borderColor: COLORS.primary },
-    catText: { fontSize: 13, fontWeight: "600", color: COLORS.textMuted },
-    catTextActive: { color: "#FFFFFF" },
-    center: { flex: 1, justifyContent: "center", alignItems: "center" },
-    listContent: { paddingHorizontal: 16, paddingBottom: 24 },
+    catIconBoxActive: { backgroundColor: COLORS.accent, borderColor: COLORS.accent },
+    catLabel: { fontSize: 12, fontWeight: "700", color: COLORS.textMuted },
+    catLabelActive: { color: COLORS.text, fontWeight: "800" },
+    secHeader: {
+        flexDirection: "row",
+        justifyContent: "space-between",
+        alignItems: "center",
+        paddingHorizontal: 18,
+        paddingTop: 10,
+        paddingBottom: 12
+    },
+    secTitle: { fontSize: 19, fontWeight: "900", color: COLORS.text },
+    seeAll: { fontSize: 13, fontWeight: "800", color: COLORS.accent },
+    cardPad: { paddingHorizontal: 18 },
     card: {
         backgroundColor: "#FFFFFF",
-        borderRadius: 20,
-        marginBottom: 18,
+        borderRadius: 22,
+        marginBottom: 16,
         overflow: "hidden",
         borderWidth: 1,
         borderColor: COLORS.border,
-        elevation: 3
+        elevation: 2
     },
-    imgWrap: { position: "relative", height: 175, width: "100%" },
+    imgWrap: { position: "relative", height: 170, width: "100%" },
     cardImg: { width: "100%", height: "100%" },
     discountBadge: {
         position: "absolute",
         top: 12,
         left: 12,
-        backgroundColor: COLORS.accent,
+        backgroundColor: COLORS.danger,
         paddingHorizontal: 10,
         paddingVertical: 5,
         borderRadius: 10
     },
-    discountText: { color: "#FFFFFF", fontSize: 12, fontWeight: "800" },
-    qtyBadge: {
+    discountText: { color: "#FFFFFF", fontSize: 12, fontWeight: "900" },
+    heartCircle: {
         position: "absolute",
         top: 12,
         right: 12,
-        backgroundColor: COLORS.primary,
-        paddingHorizontal: 10,
-        paddingVertical: 5,
-        borderRadius: 10
-    },
-    qtyText: { color: "#FFFFFF", fontSize: 12, fontWeight: "700" },
-    cardBody: { padding: 16 },
-    shopRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-    shopName: { fontSize: 13, fontWeight: "700", color: COLORS.primary },
-    cityRow: { flexDirection: "row", alignItems: "center", gap: 3 },
-    cityText: { fontSize: 12, color: COLORS.textMuted, fontWeight: "600" },
-    dealTitle: { fontSize: 18, fontWeight: "800", color: COLORS.text, marginTop: 4 },
-    dealDesc: { fontSize: 13, color: COLORS.textMuted, marginTop: 4, lineHeight: 18 },
-    timeRow: { flexDirection: "row", alignItems: "center", gap: 5, marginTop: 10 },
-    timeText: { fontSize: 12, fontWeight: "600", color: COLORS.accent },
-    bottomRow: {
-        flexDirection: "row",
-        justifyContent: "space-between",
-        alignItems: "center",
-        marginTop: 14,
-        paddingTop: 12,
-        borderTopWidth: 1,
-        borderTopColor: COLORS.border
-    },
-    oldPrice: { fontSize: 12, color: COLORS.textMuted, textDecorationLine: "line-through" },
-    newPrice: { fontSize: 20, fontWeight: "800", color: COLORS.text },
-    actionRow: { flexDirection: "row", alignItems: "center", gap: 10 },
-    callBtn: {
-        width: 42,
-        height: 42,
-        borderRadius: 12,
-        backgroundColor: COLORS.successLight,
+        width: 34,
+        height: 34,
+        borderRadius: 17,
+        backgroundColor: "rgba(0,0,0,0.45)",
         justifyContent: "center",
         alignItems: "center"
     },
-    reserveBtn: {
-        backgroundColor: COLORS.primary,
-        paddingHorizontal: 18,
-        paddingVertical: 11,
-        borderRadius: 12
+    cardBody: { padding: 15 },
+    dealTitle: { fontSize: 17, fontWeight: "800", color: COLORS.text },
+    shopSub: { fontSize: 13, color: COLORS.textMuted, fontWeight: "600", marginTop: 3 },
+    cardBottom: {
+        flexDirection: "row",
+        justifyContent: "space-between",
+        alignItems: "center",
+        marginTop: 12
     },
-    reserveBtnText: { color: "#FFFFFF", fontSize: 14, fontWeight: "700" },
-    emptyBox: { alignItems: "center", paddingVertical: 50, paddingHorizontal: 24 },
-    emptyTitle: { fontSize: 18, fontWeight: "700", color: COLORS.text, marginTop: 12 },
+    priceRow: { flexDirection: "row", alignItems: "baseline", gap: 8 },
+    newPrice: { fontSize: 19, fontWeight: "900", color: COLORS.accent },
+    oldPrice: { fontSize: 13, color: COLORS.textMuted, textDecorationLine: "line-through" },
+    timePill: {
+        flexDirection: "row",
+        alignItems: "center",
+        backgroundColor: COLORS.successLight,
+        paddingHorizontal: 10,
+        paddingVertical: 5,
+        borderRadius: 12,
+        gap: 4
+    },
+    timePillText: { fontSize: 12, fontWeight: "800", color: COLORS.primary },
+    center: { paddingVertical: 50, alignItems: "center" },
+    emptyBox: { alignItems: "center", paddingVertical: 40, paddingHorizontal: 24 },
+    emptyTitle: { fontSize: 18, fontWeight: "800", color: COLORS.text, marginTop: 12 },
     emptySub: {
         fontSize: 13,
         color: COLORS.textMuted,
@@ -399,13 +716,235 @@ const styles = StyleSheet.create({
     sampleBtn: {
         flexDirection: "row",
         alignItems: "center",
-        backgroundColor: COLORS.primary,
+        backgroundColor: COLORS.accent,
         paddingHorizontal: 20,
         paddingVertical: 13,
-        borderRadius: 14,
+        borderRadius: 24,
         gap: 8
     },
-    sampleBtnText: { color: "#FFFFFF", fontWeight: "700", fontSize: 14 }
+    sampleBtnText: { color: "#FFFFFF", fontWeight: "800", fontSize: 14 },
+
+    // Detail Modal Styles
+    modalWrap: { flex: 1, backgroundColor: COLORS.background },
+    detailContainer: { flex: 1, backgroundColor: COLORS.background },
+    detailHero: { width: "100%", height: 270, position: "relative" },
+    detailImg: { width: "100%", height: "100%" },
+    backFab: {
+        position: "absolute",
+        top: 18,
+        left: 18,
+        width: 42,
+        height: 42,
+        borderRadius: 21,
+        backgroundColor: "rgba(0,0,0,0.5)",
+        justifyContent: "center",
+        alignItems: "center"
+    },
+    detailSheet: {
+        backgroundColor: COLORS.background,
+        borderTopLeftRadius: 30,
+        borderTopRightRadius: 30,
+        marginTop: -26,
+        paddingHorizontal: 22,
+        paddingTop: 24,
+        paddingBottom: 34
+    },
+    detailTopRow: {
+        flexDirection: "row",
+        justifyContent: "space-between",
+        alignItems: "flex-start",
+        gap: 12
+    },
+    detailTitle: { fontSize: 23, fontWeight: "900", color: COLORS.text },
+    detailShop: { fontSize: 14, fontWeight: "700", color: COLORS.textMuted, marginTop: 3 },
+    greenOffPill: {
+        backgroundColor: COLORS.successLight,
+        paddingHorizontal: 12,
+        paddingVertical: 6,
+        borderRadius: 14
+    },
+    greenOffText: { color: COLORS.primary, fontSize: 13, fontWeight: "900" },
+    ratingRow: { flexDirection: "row", alignItems: "center", gap: 5, marginTop: 10 },
+    ratingText: { fontSize: 13, fontWeight: "700", color: COLORS.text },
+    cityDot: { fontSize: 13, fontWeight: "700", color: COLORS.primary },
+    detailPriceRow: {
+        flexDirection: "row",
+        alignItems: "baseline",
+        gap: 10,
+        marginTop: 14,
+        marginBottom: 18
+    },
+    detailNewPrice: { fontSize: 28, fontWeight: "900", color: COLORS.text },
+    detailOldPrice: {
+        fontSize: 17,
+        fontWeight: "600",
+        color: COLORS.textMuted,
+        textDecorationLine: "line-through"
+    },
+    infoGrid: { flexDirection: "row", gap: 12, marginBottom: 20 },
+    infoCard: {
+        flex: 1,
+        flexDirection: "row",
+        alignItems: "center",
+        backgroundColor: "#FFFFFF",
+        padding: 12,
+        borderRadius: 16,
+        borderWidth: 1,
+        borderColor: COLORS.border,
+        gap: 10
+    },
+    infoIconCircle: {
+        width: 38,
+        height: 38,
+        borderRadius: 19,
+        backgroundColor: "#FEE2E2",
+        justifyContent: "center",
+        alignItems: "center"
+    },
+    infoSmall: { fontSize: 11, color: COLORS.textMuted, fontWeight: "600" },
+    infoBold: { fontSize: 13, color: COLORS.text, fontWeight: "800", marginTop: 2 },
+    descHeading: { fontSize: 16, fontWeight: "800", color: COLORS.text, marginBottom: 6 },
+    descBody: { fontSize: 14, color: COLORS.textMuted, lineHeight: 21, marginBottom: 16 },
+    quickActionRow: { flexDirection: "row", gap: 12, marginBottom: 20 },
+    mapBtn: {
+        flex: 1,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: COLORS.successLight,
+        paddingVertical: 12,
+        borderRadius: 14,
+        gap: 6
+    },
+    mapBtnText: { color: COLORS.primary, fontWeight: "800", fontSize: 13 },
+    callShopBtn: {
+        flex: 1,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: COLORS.accentLight,
+        paddingVertical: 12,
+        borderRadius: 14,
+        gap: 6
+    },
+    callShopText: { color: COLORS.accent, fontWeight: "800", fontSize: 13 },
+    qtyRow: {
+        flexDirection: "row",
+        justifyContent: "space-between",
+        alignItems: "center",
+        marginBottom: 20
+    },
+    qtyLabel: { fontSize: 16, fontWeight: "800", color: COLORS.text },
+    qtyControl: {
+        flexDirection: "row",
+        alignItems: "center",
+        backgroundColor: "#FFFFFF",
+        borderRadius: 20,
+        borderWidth: 1,
+        borderColor: COLORS.border,
+        paddingHorizontal: 8,
+        paddingVertical: 4,
+        gap: 14
+    },
+    qtyBtn: {
+        width: 30,
+        height: 30,
+        borderRadius: 15,
+        backgroundColor: "#F1F5F9",
+        justifyContent: "center",
+        alignItems: "center"
+    },
+    qtyValue: { fontSize: 16, fontWeight: "800", color: COLORS.text },
+    reserveNowBtn: {
+        backgroundColor: COLORS.accent,
+        height: 56,
+        borderRadius: 28,
+        justifyContent: "center",
+        alignItems: "center",
+        shadowColor: COLORS.accent,
+        shadowOffset: { width: 0, height: 4 },
+        shadowOpacity: 0.3,
+        shadowRadius: 8,
+        elevation: 4
+    },
+    reserveNowText: { color: "#FFFFFF", fontSize: 17, fontWeight: "900" },
+
+    // Success Ticket Modal Styles
+    successOverlay: {
+        flex: 1,
+        backgroundColor: "rgba(15, 23, 42, 0.65)",
+        justifyContent: "center",
+        padding: 24
+    },
+    successCard: {
+        backgroundColor: COLORS.background,
+        borderRadius: 30,
+        padding: 26,
+        alignItems: "center"
+    },
+    checkCircle: {
+        width: 76,
+        height: 76,
+        borderRadius: 38,
+        backgroundColor: "#22C55E",
+        justifyContent: "center",
+        alignItems: "center",
+        marginBottom: 16
+    },
+    successTitle: {
+        fontSize: 26,
+        fontWeight: "900",
+        color: COLORS.text,
+        textAlign: "center",
+        lineHeight: 32
+    },
+    successSub: {
+        fontSize: 13,
+        color: COLORS.textMuted,
+        textAlign: "center",
+        marginTop: 8,
+        lineHeight: 19,
+        marginBottom: 20
+    },
+    qrTicketBox: {
+        width: "100%",
+        backgroundColor: "#FFFFFF",
+        borderRadius: 20,
+        borderWidth: 1.5,
+        borderStyle: "dashed",
+        borderColor: COLORS.border,
+        paddingVertical: 20,
+        alignItems: "center",
+        marginBottom: 22
+    },
+    ticketCodeText: {
+        fontSize: 24,
+        fontWeight: "900",
+        color: COLORS.text,
+        letterSpacing: 1.5,
+        marginBottom: 12
+    },
+    viewOrdersBtn: {
+        width: "100%",
+        backgroundColor: "#16A34A",
+        height: 52,
+        borderRadius: 26,
+        justifyContent: "center",
+        alignItems: "center",
+        marginBottom: 12
+    },
+    viewOrdersText: { color: "#FFFFFF", fontSize: 15, fontWeight: "800" },
+    backHomeBtn: {
+        width: "100%",
+        backgroundColor: "#FFFFFF",
+        height: 50,
+        borderRadius: 25,
+        borderWidth: 1,
+        borderColor: COLORS.border,
+        justifyContent: "center",
+        alignItems: "center"
+    },
+    backHomeText: { color: COLORS.text, fontSize: 15, fontWeight: "800" }
 })
 
 export default HomeScreen
