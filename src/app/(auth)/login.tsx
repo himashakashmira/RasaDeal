@@ -17,9 +17,6 @@ import Animated, { FadeInDown, FadeInUp } from "react-native-reanimated"
 import { useAuthStore } from "../../store/useAuthStore"
 import { COLORS } from "../../constants/theme"
 
-const FOOD_BANNER =
-    "https://images.unsplash.com/photo-1565299624946-b28f40a0ae38?auto=format&fit=crop&w=800&q=80"
-
 const LoginScreen = () => {
     const [email, setEmail] = useState("")
     const [password, setPassword] = useState("")
@@ -44,30 +41,17 @@ const LoginScreen = () => {
                     keyboardShouldPersistTaps="handled"
                     showsVerticalScrollIndicator={false}
                 >
-                    <Animated.View entering={FadeInDown.duration(500)} style={styles.topSection}>
-                        <View style={styles.heroCard}>
-                            <Image
-                                source={{ uri: FOOD_BANNER }}
-                                style={StyleSheet.absoluteFillObject}
-                                resizeMode="cover"
-                            />
-                            <View style={styles.heroOverlay}>
-                                {/* logo image hadagaththama me View eka wenuwata Image eka danna */}
-                                <View style={styles.logoCircle}>
-                                    <Ionicons name="restaurant" size={32} color={COLORS.accent} />
-                                </View>
-                                <Text style={styles.brandText}>
-                                    Rasa<Text style={{ color: COLORS.accent }}>Deal</Text>
-                                </Text>
-                                <Text style={styles.tagline}>Good Food. Great Deals.</Text>
-                            </View>
-                        </View>
+                    <Animated.View entering={FadeInDown.duration(500)} style={styles.logoSection}>
+                        <Image
+                            source={require("../../../assets/images/logo1.png")}
+                            style={styles.logoImg}
+                            resizeMode="contain"
+                        />
+                        <Text style={styles.title}>Welcome Back!</Text>
+                        <Text style={styles.sub}>Login to rescue fresh food deals near you</Text>
                     </Animated.View>
 
                     <Animated.View entering={FadeInUp.duration(550).delay(100)} style={styles.formWrap}>
-                        <Text style={styles.title}>Welcome Back!</Text>
-                        <Text style={styles.sub}>Login to rescue fresh food near you</Text>
-
                         {error && (
                             <View style={styles.errorBox}>
                                 <Ionicons name="alert-circle" size={18} color={COLORS.danger} />
@@ -149,41 +133,22 @@ const LoginScreen = () => {
 const styles = StyleSheet.create({
     container: { flex: 1, backgroundColor: COLORS.background },
     flex: { flex: 1 },
-    scroll: { flexGrow: 1, paddingBottom: 30 },
-    topSection: { padding: 16, paddingTop: 12 },
-    heroCard: {
-        height: 210,
-        borderRadius: 28,
-        overflow: "hidden",
-        backgroundColor: COLORS.primary
+    scroll: { flexGrow: 1, justifyContent: "center", paddingBottom: 30 },
+    logoSection: { alignItems: "center", paddingHorizontal: 24, paddingTop: 20 },
+    logoImg: {
+        width: 310,
+        height: 215,
+        marginVertical: -14
     },
-    heroOverlay: {
-        flex: 1,
-        backgroundColor: "rgba(20, 61, 34, 0.78)",
-        justifyContent: "center",
-        alignItems: "center",
-        padding: 20
-    },
-    logoCircle: {
-        width: 68,
-        height: 68,
-        borderRadius: 34,
-        backgroundColor: "#FFFFFF",
-        justifyContent: "center",
-        alignItems: "center",
-        marginBottom: 10
-    },
-    brandText: { fontSize: 32, fontWeight: "900", color: "#FFFFFF", letterSpacing: 0.5 },
-    tagline: { fontSize: 13, color: "#E2E8F0", fontWeight: "600", marginTop: 4 },
-    formWrap: { paddingHorizontal: 24, paddingTop: 14 },
-    title: { fontSize: 26, fontWeight: "800", color: COLORS.text, textAlign: "center" },
+    title: { fontSize: 28, fontWeight: "800", color: COLORS.text, textAlign: "center" },
     sub: {
         fontSize: 14,
         color: COLORS.textMuted,
         textAlign: "center",
         marginTop: 4,
-        marginBottom: 22
+        marginBottom: 24
     },
+    formWrap: { paddingHorizontal: 24 },
     errorBox: {
         flexDirection: "row",
         alignItems: "center",
@@ -230,7 +195,7 @@ const styles = StyleSheet.create({
         paddingVertical: 8,
         paddingHorizontal: 14,
         borderRadius: 20,
-        marginTop: 20,
+        marginTop: 22,
         alignSelf: "center",
         gap: 6
     },
@@ -238,6 +203,7 @@ const styles = StyleSheet.create({
     footer: { flexDirection: "row", justifyContent: "center", marginTop: 22 },
     footerText: { color: COLORS.textMuted, fontSize: 14 },
     signUpText: { color: COLORS.primary, fontSize: 14, fontWeight: "800" }
+
 })
 
 export default LoginScreen

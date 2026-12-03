@@ -9,7 +9,8 @@ import {
     KeyboardAvoidingView,
     Platform,
     ScrollView,
-    Alert
+    Alert,
+    Image
 } from "react-native"
 import { Link } from "expo-router"
 import { Ionicons } from "@expo/vector-icons"
@@ -50,10 +51,11 @@ const RegisterScreen = () => {
                     showsVerticalScrollIndicator={false}
                 >
                     <Animated.View entering={FadeInDown.duration(500)} style={styles.topHeader}>
-                        <View style={styles.badge}>
-                            <Ionicons name="sparkles" size={14} color={COLORS.accent} />
-                            <Text style={styles.badgeText}>Join RasaDeal Community</Text>
-                        </View>
+                        <Image
+                            source={require("../../../assets/images/logo1.png")}
+                            style={styles.logoImg}
+                            resizeMode="contain"
+                        />
                         <Text style={styles.brand}>Create Account</Text>
                         <Text style={styles.headerSub}>
                             Grab surplus food deals or share extra meals from your shop
@@ -158,33 +160,24 @@ const RegisterScreen = () => {
 }
 
 const styles = StyleSheet.create({
-    container: { flex: 1, backgroundColor: COLORS.primary },
+    container: { flex: 1, backgroundColor: COLORS.background },
     flex: { flex: 1 },
-    scroll: { flexGrow: 1, justifyContent: "space-between", paddingTop: 28 },
-    topHeader: { paddingHorizontal: 24, paddingBottom: 24 },
-    badge: {
-        flexDirection: "row",
-        alignItems: "center",
-        alignSelf: "flex-start",
-        backgroundColor: "rgba(255,255,255,0.14)",
-        paddingHorizontal: 12,
-        paddingVertical: 6,
-        borderRadius: 20,
-        marginBottom: 12,
-        gap: 6
+    scroll: { flexGrow: 1, justifyContent: "center", paddingVertical: 20 },
+    topHeader: { alignItems: "center", paddingHorizontal: 24, marginBottom: 16 },
+    logoImg: {
+        width: 240,
+        height: 165,
+        marginVertical: -12
     },
-    badgeText: { color: "#FFFFFF", fontSize: 12, fontWeight: "700" },
-    brand: { fontSize: 28, fontWeight: "900", color: "#FFFFFF" },
-    headerSub: { fontSize: 13, color: "#CBD5E1", marginTop: 6, lineHeight: 19 },
-    card: {
-        flex: 1,
-        backgroundColor: COLORS.background,
-        borderTopLeftRadius: 32,
-        borderTopRightRadius: 32,
-        paddingHorizontal: 24,
-        paddingTop: 26,
-        paddingBottom: 34
+    brand: { fontSize: 26, fontWeight: "800", color: COLORS.text },
+    headerSub: {
+        fontSize: 13,
+        color: COLORS.textMuted,
+        textAlign: "center",
+        marginTop: 4,
+        lineHeight: 19
     },
+    card: { paddingHorizontal: 24 },
     errorBox: {
         flexDirection: "row",
         alignItems: "center",
@@ -202,9 +195,9 @@ const styles = StyleSheet.create({
         backgroundColor: "#FFFFFF",
         borderWidth: 1,
         borderColor: COLORS.border,
-        borderRadius: 14,
+        borderRadius: 16,
         paddingHorizontal: 14,
-        marginBottom: 14,
+        marginBottom: 12,
         height: 50,
         gap: 10
     },
@@ -224,7 +217,7 @@ const styles = StyleSheet.create({
     },
     btnDisabled: { opacity: 0.7 },
     btnText: { color: "#FFFFFF", fontSize: 16, fontWeight: "800" },
-    footer: { flexDirection: "row", justifyContent: "center", marginTop: 20 },
+    footer: { flexDirection: "row", justifyContent: "center", marginTop: 18 },
     footerText: { color: COLORS.textMuted, fontSize: 14 },
     link: { color: COLORS.primary, fontSize: 14, fontWeight: "800" }
 })
