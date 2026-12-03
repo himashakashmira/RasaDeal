@@ -1,21 +1,34 @@
 import { Tabs } from "expo-router"
 import { Ionicons } from "@expo/vector-icons"
+import { COLORS } from "../../constants/theme"
 
 const DashboardLayout = () => {
     return (
         <Tabs
             screenOptions={{
                 headerShown: false,
-                tabBarActiveTintColor: "#16A34A"
+                tabBarActiveTintColor: COLORS.accent,
+                tabBarInactiveTintColor: COLORS.textMuted,
+                tabBarStyle: {
+                    backgroundColor: "#FFFFFF",
+                    borderTopColor: COLORS.border,
+                    height: 62,
+                    paddingBottom: 8,
+                    paddingTop: 6
+                },
+                tabBarLabelStyle: {
+                    fontSize: 11,
+                    fontWeight: "700"
+                }
             }}
         >
             <Tabs.Screen
                 name="home"
                 options={{
-                    title: "Explore",
+                    title: "Home",
                     tabBarIcon: ({ color, size, focused }) => (
                         <Ionicons
-                            name={focused ? "fast-food" : "fast-food-outline"}
+                            name={focused ? "home" : "home-outline"}
                             size={size}
                             color={color as string}
                         />
@@ -38,7 +51,7 @@ const DashboardLayout = () => {
             <Tabs.Screen
                 name="orders"
                 options={{
-                    title: "Reserved",
+                    title: "Orders",
                     tabBarIcon: ({ color, size, focused }) => (
                         <Ionicons
                             name={focused ? "receipt" : "receipt-outline"}
@@ -51,7 +64,7 @@ const DashboardLayout = () => {
             <Tabs.Screen
                 name="profile"
                 options={{
-                    title: "My Deals",
+                    title: "Profile",
                     tabBarIcon: ({ color, size, focused }) => (
                         <Ionicons
                             name={focused ? "person" : "person-outline"}
