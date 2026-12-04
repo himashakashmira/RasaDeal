@@ -20,9 +20,8 @@ const RootLayout = () => {
 
     const barWidth = useSharedValue(0)
 
-    // animate loading bar when app opens
     useEffect(() => {
-        barWidth.value = withTiming(1200, { duration: 7000 })
+        barWidth.value = withTiming(2500, { duration: 10000 })
 
         const timer = setTimeout(() => {
             setSplashDone(true)

@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from "react"
+import React, { useEffect, useState, useCallback, useRef } from "react"
 import {
     View,
     Text,
@@ -11,7 +11,8 @@ import {
     Alert,
     Linking,
     Modal,
-    ScrollView
+    ScrollView,
+    useWindowDimensions
 } from "react-native"
 import { Ionicons } from "@expo/vector-icons"
 import { useRouter } from "expo-router"
@@ -21,8 +22,46 @@ import { useAuthStore } from "../../store/useAuthStore"
 import { saveDeal, saveReservation } from "../../services/dealService"
 import { COLORS, CATEGORIES } from "../../constants/theme"
 
-const FLASH_IMG =
-    "https://images.unsplash.com/photo-1513104890138-7c749659a591?auto=format&fit=crop&w=600&q=80"
+const HEADER_BG =
+    "https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=1000&q=80"
+
+const PROMO_SLIDES = [
+    {
+        id: "1",
+        tag: "Flash Deal 🔥",
+        title: "Up to\n60% OFF",
+        sub: "Rescue tonight's fresh surplus",
+        showTimer: true,
+        badgeText: "",
+        img: "https://images.unsplash.com/photo-1513104890138-7c749659a591?auto=format&fit=crop&w=600&q=80"
+    },
+    {
+        id: "2",
+        tag: "Bakery Special 🥐",
+        title: "Fresh Packs\nFrom Rs. 350",
+        sub: "End-of-day pastries & breads",
+        showTimer: false,
+        badgeText: "Save Food Daily",
+        img: "https://images.unsplash.com/photo-1509440159596-0249088772ff?auto=format&fit=crop&w=600&q=80"
+    },
+    {
+        id: "3",
+        tag: "Dinner Rescue 🍛",
+        title: "Hot Meals\nHalf Price",
+        sub: "Reserve now & pick up fast",
+        showTimer: false,
+        badgeText: "Zero Waste Hero",
+        img: "https://images.unsplash.com/photo-1512058564366-18510be2db19?auto=format&fit=crop&w=600&q=80"
+    }
+]
+
+// format seconds to HH : MM : SS
+const formatTime = (totalSec: number) => {
+    const hrs = String(Math.floor(totalSec / 3600)).padStart(2, "0")
+    const mins = String(Math.floor((totalSec % 3600) / 60)).padStart(2, "0")
+    const secs = String(totalSec % 60).padStart(2, "0")
+    return `${hrs} : ${mins} : ${secs}`
+}
 
 // get icon for each category
 const getCatIcon = (cat: string) => {
@@ -101,12 +140,20 @@ const DealCard = React.memo(({ item, index, onOpen }: any) => {
 
 const HomeScreen = () => {
     const router = useRouter()
+    const { width } = useWindowDimensions()
+    const slideWidth = width - 36
+
     const { user } = useAuthStore()
     const { deals, loading, fetchDeals, fetchReservations } = useDealStore()
 
     const [search, setSearch] = useState("")
     const [selectedCat, setSelectedCat] = useState("All")
     const [refreshing, setRefreshing] = useState(false)
+
+    // promo carousel & countdown state
+    const sliderRef = useRef<any>(null)
+    const [activeSlide, setActiveSlide] = useState(0)
+    const [secondsLeft, setSecondsLeft] = useState(5025)
 
     // detail modal & success ticket states
     const [selectedDeal, setSelectedDeal] = useState<any>(null)
@@ -116,6 +163,26 @@ const HomeScreen = () => {
 
     useEffect(() => {
         fetchDeals()
+    }, [])
+
+    // live countdown timer
+    useEffect(() => {
+        const timer = setInterval(() => {
+            setSecondsLeft((prev) => (prev > 0 ? prev - 1 : 5025))
+        }, 1000)
+        return () => clearInterval(timer)
+    }, [])
+
+    // auto scroll promo cards every 4 seconds
+    useEffect(() => {
+        const autoTimer = setInterval(() => {
+            setActiveSlide((prev) => {
+                const next = (prev + 1) % PROMO_SLIDES.length
+                sliderRef.current?.scrollToIndex({ index: next, animated: true })
+                return next
+            })
+        }, 4000)
+        return () => clearInterval(autoTimer)
     }, [])
 
     // pull to refresh handler
@@ -148,7 +215,11 @@ const HomeScreen = () => {
             await fetchDeals()
             await fetchReservations()
             setSelectedDeal(null)
-            setSuccessCode(typeof code === "string" && code ? code : `RD-${Math.floor(1000 + Math.random() * 9000)}`)
+            setSuccessCode(
+                typeof code === "string" && code
+                    ? code
+                    : `RD-${Math.floor(1000 + Math.random() * 9000)}`
+            )
         } catch (err) {
             console.error(err)
             Alert.alert("Error", "Could not reserve deal.")
@@ -236,49 +307,98 @@ const HomeScreen = () => {
                 ListHeaderComponent={
                     <View>
                         <Animated.View entering={FadeInDown.duration(500)} style={styles.greenHeader}>
-                            <View style={styles.topBar}>
-                                <View style={styles.locWrap}>
-                                    <Ionicons name="location" size={18} color="#FFFFFF" />
-                                    <Text style={styles.locText}>Sri Lanka •</Text>
-                                    <Text style={styles.userGreet}>
-                                        Hi, {user?.displayName?.split(" ")[0] || "Saver"}
-                                    </Text>
-                                </View>
+                            <Image
+                                source={{ uri: HEADER_BG }}
+                                style={styles.headerBgImg}
+                                resizeMode="cover"
+                            />
+                            <View style={styles.headerOverlay}>
+                                <View style={styles.topBar}>
+                                    <View style={styles.locWrap}>
+                                        <Ionicons name="location" size={18} color="#FFFFFF" />
+                                        <Text style={styles.locText}>Sri Lanka •</Text>
+                                        <Text style={styles.userGreet}>
+                                            Hi, {user?.displayName?.split(" ")[0] || "Saver"}
+                                        </Text>
+                                    </View>
 
-                                <TouchableOpacity style={styles.bellBtn} onPress={fetchDeals}>
-                                    <Ionicons name="notifications" size={19} color="#FFFFFF" />
-                                    <View style={styles.bellDot} />
-                                </TouchableOpacity>
-                            </View>
-
-                            <View style={styles.searchBar}>
-                                <Ionicons name="search" size={19} color={COLORS.textMuted} />
-                                <TextInput
-                                    style={styles.searchInput}
-                                    placeholder="Search for food deals..."
-                                    placeholderTextColor={COLORS.textMuted}
-                                    value={search}
-                                    onChangeText={setSearch}
-                                />
-                                {search.length > 0 && (
-                                    <TouchableOpacity onPress={() => setSearch("")}>
-                                        <Ionicons name="close-circle" size={18} color={COLORS.textMuted} />
+                                    <TouchableOpacity style={styles.bellBtn} onPress={handleRefresh}>
+                                        <Ionicons name="notifications" size={19} color="#FFFFFF" />
+                                        <View style={styles.bellDot} />
                                     </TouchableOpacity>
-                                )}
-                            </View>
-
-                            <View style={styles.flashCard}>
-                                <View style={styles.flashLeft}>
-                                    <View style={styles.flashTag}>
-                                        <Text style={styles.flashTagText}>Flash Deal 🔥</Text>
-                                    </View>
-                                    <Text style={styles.flashTitle}>Up to{"\n"}60% OFF</Text>
-                                    <Text style={styles.flashSub}>Rescue tonight&apos;s fresh surplus</Text>
-                                    <View style={styles.timerBox}>
-                                        <Text style={styles.timerText}>01 : 23 : 45</Text>
-                                    </View>
                                 </View>
-                                <Image source={{ uri: FLASH_IMG }} style={styles.flashImg} />
+
+                                <View style={styles.searchBar}>
+                                    <Ionicons name="search" size={19} color={COLORS.textMuted} />
+                                    <TextInput
+                                        style={styles.searchInput}
+                                        placeholder="Search for food deals..."
+                                        placeholderTextColor={COLORS.textMuted}
+                                        value={search}
+                                        onChangeText={setSearch}
+                                    />
+                                    {search.length > 0 && (
+                                        <TouchableOpacity onPress={() => setSearch("")}>
+                                            <Ionicons name="close-circle" size={18} color={COLORS.textMuted} />
+                                        </TouchableOpacity>
+                                    )}
+                                </View>
+
+                                <FlatList
+                                    ref={sliderRef}
+                                    data={PROMO_SLIDES}
+                                    horizontal
+                                    pagingEnabled
+                                    showsHorizontalScrollIndicator={false}
+                                    keyExtractor={(item) => item.id}
+                                    getItemLayout={(_, index) => ({
+                                        length: slideWidth,
+                                        offset: slideWidth * index,
+                                        index
+                                    })}
+                                    onMomentumScrollEnd={(e) => {
+                                        const idx = Math.round(
+                                            e.nativeEvent.contentOffset.x / slideWidth
+                                        )
+                                        setActiveSlide(idx)
+                                    }}
+                                    renderItem={({ item }) => (
+                                        <View style={{ width: slideWidth }}>
+                                            <View style={styles.glassCard}>
+                                                <View style={styles.flashLeft}>
+                                                    <View style={styles.flashTag}>
+                                                        <Text style={styles.flashTagText}>{item.tag}</Text>
+                                                    </View>
+                                                    <Text style={styles.flashTitle}>{item.title}</Text>
+                                                    <Text style={styles.flashSub}>{item.sub}</Text>
+                                                    <View style={styles.timerBox}>
+                                                        <Text style={styles.timerText}>
+                                                            {item.showTimer
+                                                                ? formatTime(secondsLeft)
+                                                                : item.badgeText}
+                                                        </Text>
+                                                    </View>
+                                                </View>
+                                                <Image
+                                                    source={{ uri: item.img }}
+                                                    style={styles.flashImg}
+                                                />
+                                            </View>
+                                        </View>
+                                    )}
+                                />
+
+                                <View style={styles.dotsRow}>
+                                    {PROMO_SLIDES.map((s, idx) => (
+                                        <View
+                                            key={s.id}
+                                            style={[
+                                                styles.dot,
+                                                activeSlide === idx && styles.dotActive
+                                            ]}
+                                        />
+                                    ))}
+                                </View>
                             </View>
                         </Animated.View>
 
@@ -354,7 +474,7 @@ const HomeScreen = () => {
                 )}
             />
 
-            {/* Deal Details Modal (Mockup Screen 5) */}
+            {/* Deal Details Modal */}
             <Modal visible={!!selectedDeal} animationType="slide" transparent>
                 <View style={styles.modalWrap}>
                     {selectedDeal && (
@@ -502,7 +622,7 @@ const HomeScreen = () => {
                 </View>
             </Modal>
 
-            {/* Reservation Success Ticket Modal (Mockup Screen 6) */}
+            {/* Reservation Success Ticket Modal */}
             <Modal visible={!!successCode} animationType="fade" transparent>
                 <View style={styles.successOverlay}>
                     <View style={styles.successCard}>
@@ -547,12 +667,22 @@ const styles = StyleSheet.create({
     container: { flex: 1, backgroundColor: COLORS.background },
     listContent: { paddingBottom: 28 },
     greenHeader: {
+        position: "relative",
+        overflow: "hidden",
         backgroundColor: COLORS.primary,
         borderBottomLeftRadius: 28,
-        borderBottomRightRadius: 28,
+        borderBottomRightRadius: 28
+    },
+    headerBgImg: {
+        position: "absolute",
+        width: "100%",
+        height: "100%"
+    },
+    headerOverlay: {
+        backgroundColor: "rgba(15, 52, 28, 0.82)",
         paddingHorizontal: 18,
         paddingTop: 14,
-        paddingBottom: 22
+        paddingBottom: 16
     },
     topBar: {
         flexDirection: "row",
@@ -567,7 +697,7 @@ const styles = StyleSheet.create({
         width: 38,
         height: 38,
         borderRadius: 19,
-        backgroundColor: "rgba(255,255,255,0.15)",
+        backgroundColor: "rgba(255,255,255,0.16)",
         justifyContent: "center",
         alignItems: "center"
     },
@@ -586,19 +716,20 @@ const styles = StyleSheet.create({
         backgroundColor: "#FFFFFF",
         borderRadius: 24,
         paddingHorizontal: 16,
-        height: 48,
+        height: 46,
         gap: 10,
-        marginBottom: 16
+        marginBottom: 14
     },
     searchInput: { flex: 1, fontSize: 14, color: COLORS.text },
-    flashCard: {
+    glassCard: {
         flexDirection: "row",
-        backgroundColor: "#291811",
+        backgroundColor: "rgba(255, 255, 255, 0.14)",
+        borderWidth: 1,
+        borderColor: "rgba(255, 255, 255, 0.26)",
         borderRadius: 22,
-        padding: 16,
+        padding: 15,
         alignItems: "center",
-        justifyContent: "space-between",
-        overflow: "hidden"
+        justifyContent: "space-between"
     },
     flashLeft: { flex: 1, paddingRight: 10 },
     flashTag: {
@@ -610,18 +741,41 @@ const styles = StyleSheet.create({
         marginBottom: 6
     },
     flashTagText: { color: "#FFFFFF", fontSize: 11, fontWeight: "800" },
-    flashTitle: { color: "#FFFFFF", fontSize: 24, fontWeight: "900", lineHeight: 28 },
-    flashSub: { color: "#FDBA74", fontSize: 11, fontWeight: "600", marginTop: 4 },
+    flashTitle: { color: "#FFFFFF", fontSize: 22, fontWeight: "900", lineHeight: 26 },
+    flashSub: { color: "#E2E8F0", fontSize: 11, fontWeight: "600", marginTop: 4 },
     timerBox: {
-        backgroundColor: "#FFFFFF",
+        backgroundColor: "rgba(255, 255, 255, 0.92)",
         alignSelf: "flex-start",
         paddingHorizontal: 12,
         paddingVertical: 5,
         borderRadius: 10,
         marginTop: 10
     },
-    timerText: { color: COLORS.text, fontSize: 13, fontWeight: "900", letterSpacing: 0.5 },
-    flashImg: { width: 115, height: 115, borderRadius: 58, borderWidth: 3, borderColor: COLORS.accent },
+    timerText: { color: COLORS.text, fontSize: 12, fontWeight: "900", letterSpacing: 0.5 },
+    flashImg: {
+        width: 108,
+        height: 108,
+        borderRadius: 54,
+        borderWidth: 2.5,
+        borderColor: "rgba(255, 255, 255, 0.7)"
+    },
+    dotsRow: {
+        flexDirection: "row",
+        justifyContent: "center",
+        alignItems: "center",
+        gap: 6,
+        marginTop: 12
+    },
+    dot: {
+        width: 6,
+        height: 6,
+        borderRadius: 3,
+        backgroundColor: "rgba(255, 255, 255, 0.35)"
+    },
+    dotActive: {
+        width: 18,
+        backgroundColor: COLORS.accent
+    },
     catList: { paddingHorizontal: 18, paddingTop: 18, paddingBottom: 8, gap: 14 },
     catItem: { alignItems: "center", marginRight: 12 },
     catIconBox: {
