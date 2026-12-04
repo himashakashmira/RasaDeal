@@ -19,48 +19,16 @@ import { useRouter } from "expo-router"
 import Animated, { FadeInDown, FadeInUp } from "react-native-reanimated"
 import { useDealStore } from "../../store/useDealStore"
 import { useAuthStore } from "../../store/useAuthStore"
-import { saveDeal, saveReservation } from "../../services/dealService"
+import { saveReservation } from "../../services/dealService"
 import { COLORS, CATEGORIES } from "../../constants/theme"
 
 const HEADER_BG =
     "https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=1000&q=80"
 
-const PROMO_SLIDES = [
-    {
-        id: "1",
-        tag: "Flash Deal 🔥",
-        title: "Up to\n60% OFF",
-        sub: "Rescue tonight's fresh surplus",
-        showTimer: true,
-        badgeText: "",
-        img: "https://images.unsplash.com/photo-1513104890138-7c749659a591?auto=format&fit=crop&w=600&q=80"
-    },
-    {
-        id: "2",
-        tag: "Bakery Special 🥐",
-        title: "Fresh Packs\nFrom Rs. 350",
-        sub: "End-of-day pastries & breads",
-        showTimer: false,
-        badgeText: "Save Food Daily",
-        img: "https://images.unsplash.com/photo-1509440159596-0249088772ff?auto=format&fit=crop&w=600&q=80"
-    },
-    {
-        id: "3",
-        tag: "Dinner Rescue 🍛",
-        title: "Hot Meals\nHalf Price",
-        sub: "Reserve now & pick up fast",
-        showTimer: false,
-        badgeText: "Zero Waste Hero",
-        img: "https://images.unsplash.com/photo-1512058564366-18510be2db19?auto=format&fit=crop&w=600&q=80"
-    }
-]
-
-// format seconds to HH : MM : SS
-const formatTime = (totalSec: number) => {
-    const hrs = String(Math.floor(totalSec / 3600)).padStart(2, "0")
-    const mins = String(Math.floor((totalSec % 3600) / 60)).padStart(2, "0")
-    const secs = String(totalSec % 60).padStart(2, "0")
-    return `${hrs} : ${mins} : ${secs}`
+// get discount percent
+const getDiscount = (item: any) => {
+    if (!item.originalPrice || item.originalPrice <= 0) return 50
+    return Math.round(((item.originalPrice - item.discountPrice) / item.originalPrice) * 100)
 }
 
 // get icon for each category
@@ -75,10 +43,7 @@ const getCatIcon = (cat: string) => {
 
 // memoized card to stop extra re-renders
 const DealCard = React.memo(({ item, index, onOpen }: any) => {
-    const offPercent =
-        item.originalPrice > 0
-            ? Math.round(((item.originalPrice - item.discountPrice) / item.originalPrice) * 100)
-            : 50
+    const offPercent = getDiscount(item)
 
     return (
         <Animated.View entering={FadeInUp.duration(450).delay(index * 80)}>
@@ -92,8 +57,10 @@ const DealCard = React.memo(({ item, index, onOpen }: any) => {
                     <View style={styles.discountBadge}>
                         <Text style={styles.discountText}>{offPercent}% OFF</Text>
                     </View>
-                    <View style={styles.heartCircle}>
-                        <Ionicons name="heart-outline" size={18} color="#FFFFFF" />
+                    <View style={styles.qtyFloatBadge}>
+                        <Text style={styles.qtyFloatText}>
+                            {item.quantity > 0 ? `${item.quantity} left` : "Sold Out"}
+                        </Text>
                     </View>
                 </View>
 
@@ -111,25 +78,9 @@ const DealCard = React.memo(({ item, index, onOpen }: any) => {
                             <Text style={styles.oldPrice}>Rs. {item.originalPrice}</Text>
                         </View>
 
-                        <View
-                            style={[
-                                styles.timePill,
-                                item.quantity <= 0 && { backgroundColor: "#FEE2E2" }
-                            ]}
-                        >
-                            <Ionicons
-                                name="time-outline"
-                                size={13}
-                                color={item.quantity > 0 ? COLORS.primary : COLORS.danger}
-                            />
-                            <Text
-                                style={[
-                                    styles.timePillText,
-                                    item.quantity <= 0 && { color: COLORS.danger }
-                                ]}
-                            >
-                                {item.quantity > 0 ? `${item.quantity} left` : "Sold Out"}
-                            </Text>
+                        <View style={styles.timePill}>
+                            <Ionicons name="time-outline" size={13} color={COLORS.primary} />
+                            <Text style={styles.timePillText}>{item.pickupTime}</Text>
                         </View>
                     </View>
                 </View>
@@ -144,16 +95,15 @@ const HomeScreen = () => {
     const slideWidth = width - 36
 
     const { user } = useAuthStore()
-    const { deals, loading, fetchDeals, fetchReservations } = useDealStore()
+    const { deals, loading, error, fetchDeals, fetchReservations } = useDealStore()
 
     const [search, setSearch] = useState("")
     const [selectedCat, setSelectedCat] = useState("All")
     const [refreshing, setRefreshing] = useState(false)
 
-    // promo carousel & countdown state
+    // carousel state
     const sliderRef = useRef<any>(null)
     const [activeSlide, setActiveSlide] = useState(0)
-    const [secondsLeft, setSecondsLeft] = useState(5025)
 
     // detail modal & success ticket states
     const [selectedDeal, setSelectedDeal] = useState<any>(null)
@@ -165,25 +115,25 @@ const HomeScreen = () => {
         fetchDeals()
     }, [])
 
-    // live countdown timer
-    useEffect(() => {
-        const timer = setInterval(() => {
-            setSecondsLeft((prev) => (prev > 0 ? prev - 1 : 5025))
-        }, 1000)
-        return () => clearInterval(timer)
-    }, [])
+    // top 3 highest discount deals from db for carousel
+    const featuredDeals = deals
+        .filter((d: any) => d.quantity > 0)
+        .sort((a: any, b: any) => getDiscount(b) - getDiscount(a))
+        .slice(0, 3)
 
-    // auto scroll promo cards every 4 seconds
+    // auto scroll top deals every 4 seconds
     useEffect(() => {
+        if (featuredDeals.length <= 1) return
+
         const autoTimer = setInterval(() => {
             setActiveSlide((prev) => {
-                const next = (prev + 1) % PROMO_SLIDES.length
+                const next = (prev + 1) % featuredDeals.length
                 sliderRef.current?.scrollToIndex({ index: next, animated: true })
                 return next
             })
         }, 4000)
         return () => clearInterval(autoTimer)
-    }, [])
+    }, [featuredDeals.length])
 
     // pull to refresh handler
     const handleRefresh = useCallback(async () => {
@@ -211,68 +161,16 @@ const HomeScreen = () => {
         }
         try {
             setReserving(true)
-            const code: any = await saveReservation(item)
+            const code = await saveReservation(item, pickQty)
             await fetchDeals()
             await fetchReservations()
             setSelectedDeal(null)
-            setSuccessCode(
-                typeof code === "string" && code
-                    ? code
-                    : `RD-${Math.floor(1000 + Math.random() * 9000)}`
-            )
+            setSuccessCode(code)
         } catch (err) {
             console.error(err)
             Alert.alert("Error", "Could not reserve deal.")
         } finally {
             setReserving(false)
-        }
-    }
-
-    // load demo deals for first time
-    const handleLoadSamples = async () => {
-        try {
-            await saveDeal(
-                "Evening Pastry & Croissant Box",
-                "The Fab Ceylon",
-                "Assorted fresh butter croissants, chicken patties and eclairs baked today.",
-                "Bakery",
-                1800,
-                750,
-                5,
-                "7:00 PM - 9:30 PM",
-                "Colombo 03",
-                "0771234567",
-                "https://images.unsplash.com/photo-1509440159596-0249088772ff?auto=format&fit=crop&w=800&q=80"
-            )
-            await saveDeal(
-                "Seafood Fried Rice & Devilled Chicken",
-                "Green Cabin",
-                "Fresh dinner surplus pack with large portion fried rice and devilled chicken.",
-                "Rice & Curry",
-                2200,
-                990,
-                4,
-                "8:00 PM - 10:00 PM",
-                "Panadura",
-                "0719876543",
-                "https://images.unsplash.com/photo-1512058564366-18510be2db19?auto=format&fit=crop&w=800&q=80"
-            )
-            await saveDeal(
-                "Glazed Donuts & Iced Latte Combo",
-                "Barista Cafe",
-                "Box of 4 chocolate glazed donuts and cold brew coffee pack.",
-                "Cafe & Snacks",
-                1600,
-                680,
-                6,
-                "6:30 PM - 9:00 PM",
-                "Galle",
-                "0765554433",
-                "https://images.unsplash.com/photo-1551024601-bec78aea704b?auto=format&fit=crop&w=800&q=80"
-            )
-            fetchDeals()
-        } catch (err) {
-            console.error(err)
         }
     }
 
@@ -286,14 +184,7 @@ const HomeScreen = () => {
         return matchCat && matchSearch
     })
 
-    const detailOffPercent =
-        selectedDeal && selectedDeal.originalPrice > 0
-            ? Math.round(
-                ((selectedDeal.originalPrice - selectedDeal.discountPrice) /
-                    selectedDeal.originalPrice) *
-                100
-            )
-            : 50
+    const detailOffPercent = selectedDeal ? getDiscount(selectedDeal) : 50
 
     return (
         <View style={styles.container}>
@@ -323,8 +214,7 @@ const HomeScreen = () => {
                                     </View>
 
                                     <TouchableOpacity style={styles.bellBtn} onPress={handleRefresh}>
-                                        <Ionicons name="notifications" size={19} color="#FFFFFF" />
-                                        <View style={styles.bellDot} />
+                                        <Ionicons name="refresh" size={18} color="#FFFFFF" />
                                     </TouchableOpacity>
                                 </View>
 
@@ -344,61 +234,94 @@ const HomeScreen = () => {
                                     )}
                                 </View>
 
-                                <FlatList
-                                    ref={sliderRef}
-                                    data={PROMO_SLIDES}
-                                    horizontal
-                                    pagingEnabled
-                                    showsHorizontalScrollIndicator={false}
-                                    keyExtractor={(item) => item.id}
-                                    getItemLayout={(_, index) => ({
-                                        length: slideWidth,
-                                        offset: slideWidth * index,
-                                        index
-                                    })}
-                                    onMomentumScrollEnd={(e) => {
-                                        const idx = Math.round(
-                                            e.nativeEvent.contentOffset.x / slideWidth
-                                        )
-                                        setActiveSlide(idx)
-                                    }}
-                                    renderItem={({ item }) => (
-                                        <View style={{ width: slideWidth }}>
-                                            <View style={styles.glassCard}>
-                                                <View style={styles.flashLeft}>
-                                                    <View style={styles.flashTag}>
-                                                        <Text style={styles.flashTagText}>{item.tag}</Text>
+                                {featuredDeals.length > 0 ? (
+                                    <View>
+                                        <FlatList
+                                            ref={sliderRef}
+                                            data={featuredDeals}
+                                            horizontal
+                                            pagingEnabled
+                                            showsHorizontalScrollIndicator={false}
+                                            keyExtractor={(item: any) => item.id}
+                                            getItemLayout={(_, index) => ({
+                                                length: slideWidth,
+                                                offset: slideWidth * index,
+                                                index
+                                            })}
+                                            onMomentumScrollEnd={(e) => {
+                                                const idx = Math.round(
+                                                    e.nativeEvent.contentOffset.x / slideWidth
+                                                )
+                                                setActiveSlide(idx)
+                                            }}
+                                            renderItem={({ item }: any) => (
+                                                <TouchableOpacity
+                                                    activeOpacity={0.9}
+                                                    onPress={() => handleOpenDeal(item)}
+                                                    style={{ width: slideWidth }}
+                                                >
+                                                    <View style={styles.glassCard}>
+                                                        <View style={styles.flashLeft}>
+                                                            <View style={styles.flashTag}>
+                                                                <Text style={styles.flashTagText}>
+                                                                    {getDiscount(item)}% OFF 🔥
+                                                                </Text>
+                                                            </View>
+                                                            <Text style={styles.flashTitle} numberOfLines={2}>
+                                                                {item.title}
+                                                            </Text>
+                                                            <Text style={styles.flashSub} numberOfLines={1}>
+                                                                {item.shopName} • {item.city}
+                                                            </Text>
+                                                            <View style={styles.timerBox}>
+                                                                <Text style={styles.timerText}>
+                                                                    Rs. {item.discountPrice} • {item.quantity} Left
+                                                                </Text>
+                                                            </View>
+                                                        </View>
+                                                        <Image
+                                                            source={{ uri: item.imageUrl }}
+                                                            style={styles.flashImg}
+                                                        />
                                                     </View>
-                                                    <Text style={styles.flashTitle}>{item.title}</Text>
-                                                    <Text style={styles.flashSub}>{item.sub}</Text>
-                                                    <View style={styles.timerBox}>
-                                                        <Text style={styles.timerText}>
-                                                            {item.showTimer
-                                                                ? formatTime(secondsLeft)
-                                                                : item.badgeText}
-                                                        </Text>
-                                                    </View>
-                                                </View>
-                                                <Image
-                                                    source={{ uri: item.img }}
-                                                    style={styles.flashImg}
-                                                />
-                                            </View>
-                                        </View>
-                                    )}
-                                />
-
-                                <View style={styles.dotsRow}>
-                                    {PROMO_SLIDES.map((s, idx) => (
-                                        <View
-                                            key={s.id}
-                                            style={[
-                                                styles.dot,
-                                                activeSlide === idx && styles.dotActive
-                                            ]}
+                                                </TouchableOpacity>
+                                            )}
                                         />
-                                    ))}
-                                </View>
+
+                                        {featuredDeals.length > 1 && (
+                                            <View style={styles.dotsRow}>
+                                                {featuredDeals.map((s: any, idx: number) => (
+                                                    <View
+                                                        key={s.id}
+                                                        style={[
+                                                            styles.dot,
+                                                            activeSlide === idx && styles.dotActive
+                                                        ]}
+                                                    />
+                                                ))}
+                                            </View>
+                                        )}
+                                    </View>
+                                ) : (
+                                    <TouchableOpacity
+                                        activeOpacity={0.9}
+                                        onPress={() => router.push("/add")}
+                                        style={styles.glassCard}
+                                    >
+                                        <View style={styles.flashLeft}>
+                                            <View style={styles.flashTag}>
+                                                <Text style={styles.flashTagText}>RasaDeal 🌱</Text>
+                                            </View>
+                                            <Text style={styles.flashTitle}>No Active Deals Yet</Text>
+                                            <Text style={styles.flashSub}>
+                                                Tap here to post your first surplus deal
+                                            </Text>
+                                        </View>
+                                        <View style={styles.emptyBannerIcon}>
+                                            <Ionicons name="add-circle" size={44} color={COLORS.accent} />
+                                        </View>
+                                    </TouchableOpacity>
+                                )}
                             </View>
                         </Animated.View>
 
@@ -440,8 +363,15 @@ const HomeScreen = () => {
                             }}
                         />
 
+                        {error && (
+                            <View style={styles.errorBox}>
+                                <Ionicons name="alert-circle" size={18} color={COLORS.danger} />
+                                <Text style={styles.errorText}>{error}</Text>
+                            </View>
+                        )}
+
                         <View style={styles.secHeader}>
-                            <Text style={styles.secTitle}>Today&apos;s Deals</Text>
+                            <Text style={styles.secTitle}>Today&apos;s Deals ({filteredDeals.length})</Text>
                             <TouchableOpacity onPress={() => setSelectedCat("All")}>
                                 <Text style={styles.seeAll}>See All →</Text>
                             </TouchableOpacity>
@@ -458,11 +388,14 @@ const HomeScreen = () => {
                             <Ionicons name="fast-food-outline" size={54} color={COLORS.textMuted} />
                             <Text style={styles.emptyTitle}>No Food Deals Found</Text>
                             <Text style={styles.emptySub}>
-                                Load sample bakery & restaurant deals to see how it looks!
+                                Post a fresh surplus food deal from your shop or kitchen!
                             </Text>
-                            <TouchableOpacity style={styles.sampleBtn} onPress={handleLoadSamples}>
-                                <Ionicons name="sparkles" size={18} color="#fff" />
-                                <Text style={styles.sampleBtnText}>Load Demo Food Deals</Text>
+                            <TouchableOpacity
+                                style={styles.sampleBtn}
+                                onPress={() => router.push("/add")}
+                            >
+                                <Ionicons name="add-circle-outline" size={20} color="#fff" />
+                                <Text style={styles.sampleBtnText}>Post a Food Deal</Text>
                             </TouchableOpacity>
                         </View>
                     )
@@ -506,8 +439,8 @@ const HomeScreen = () => {
                                     </View>
 
                                     <View style={styles.ratingRow}>
-                                        <Ionicons name="star" size={15} color="#F59E0B" />
-                                        <Text style={styles.ratingText}>4.8 (Fresh Quality Verified)</Text>
+                                        <Ionicons name="pricetag" size={14} color={COLORS.accent} />
+                                        <Text style={styles.ratingText}>{selectedDeal.category}</Text>
                                         <Text style={styles.cityDot}>• {selectedDeal.city}</Text>
                                     </View>
 
@@ -525,7 +458,7 @@ const HomeScreen = () => {
                                             <View style={styles.infoIconCircle}>
                                                 <Ionicons name="alarm-outline" size={20} color={COLORS.danger} />
                                             </View>
-                                            <View>
+                                            <View style={{ flex: 1 }}>
                                                 <Text style={styles.infoSmall}>Pickup Window</Text>
                                                 <Text style={styles.infoBold}>{selectedDeal.pickupTime}</Text>
                                             </View>
@@ -701,15 +634,6 @@ const styles = StyleSheet.create({
         justifyContent: "center",
         alignItems: "center"
     },
-    bellDot: {
-        position: "absolute",
-        top: 8,
-        right: 9,
-        width: 8,
-        height: 8,
-        borderRadius: 4,
-        backgroundColor: COLORS.accent
-    },
     searchBar: {
         flexDirection: "row",
         alignItems: "center",
@@ -741,8 +665,8 @@ const styles = StyleSheet.create({
         marginBottom: 6
     },
     flashTagText: { color: "#FFFFFF", fontSize: 11, fontWeight: "800" },
-    flashTitle: { color: "#FFFFFF", fontSize: 22, fontWeight: "900", lineHeight: 26 },
-    flashSub: { color: "#E2E8F0", fontSize: 11, fontWeight: "600", marginTop: 4 },
+    flashTitle: { color: "#FFFFFF", fontSize: 18, fontWeight: "900", lineHeight: 22 },
+    flashSub: { color: "#E2E8F0", fontSize: 12, fontWeight: "600", marginTop: 4 },
     timerBox: {
         backgroundColor: "rgba(255, 255, 255, 0.92)",
         alignSelf: "flex-start",
@@ -751,13 +675,21 @@ const styles = StyleSheet.create({
         borderRadius: 10,
         marginTop: 10
     },
-    timerText: { color: COLORS.text, fontSize: 12, fontWeight: "900", letterSpacing: 0.5 },
+    timerText: { color: COLORS.text, fontSize: 12, fontWeight: "900" },
     flashImg: {
-        width: 108,
-        height: 108,
-        borderRadius: 54,
+        width: 104,
+        height: 104,
+        borderRadius: 52,
         borderWidth: 2.5,
         borderColor: "rgba(255, 255, 255, 0.7)"
+    },
+    emptyBannerIcon: {
+        width: 84,
+        height: 84,
+        borderRadius: 42,
+        backgroundColor: "rgba(255, 255, 255, 0.92)",
+        justifyContent: "center",
+        alignItems: "center"
     },
     dotsRow: {
         flexDirection: "row",
@@ -792,6 +724,17 @@ const styles = StyleSheet.create({
     catIconBoxActive: { backgroundColor: COLORS.accent, borderColor: COLORS.accent },
     catLabel: { fontSize: 12, fontWeight: "700", color: COLORS.textMuted },
     catLabelActive: { color: COLORS.text, fontWeight: "800" },
+    errorBox: {
+        flexDirection: "row",
+        alignItems: "center",
+        backgroundColor: "#FEE2E2",
+        marginHorizontal: 18,
+        padding: 12,
+        borderRadius: 12,
+        marginTop: 6,
+        gap: 8
+    },
+    errorText: { color: COLORS.danger, fontSize: 13, fontWeight: "600", flex: 1 },
     secHeader: {
         flexDirection: "row",
         justifyContent: "space-between",
@@ -824,17 +767,16 @@ const styles = StyleSheet.create({
         borderRadius: 10
     },
     discountText: { color: "#FFFFFF", fontSize: 12, fontWeight: "900" },
-    heartCircle: {
+    qtyFloatBadge: {
         position: "absolute",
         top: 12,
         right: 12,
-        width: 34,
-        height: 34,
-        borderRadius: 17,
-        backgroundColor: "rgba(0,0,0,0.45)",
-        justifyContent: "center",
-        alignItems: "center"
+        backgroundColor: "rgba(15, 23, 42, 0.72)",
+        paddingHorizontal: 10,
+        paddingVertical: 5,
+        borderRadius: 10
     },
+    qtyFloatText: { color: "#FFFFFF", fontSize: 11, fontWeight: "800" },
     cardBody: { padding: 15 },
     dealTitle: { fontSize: 17, fontWeight: "800", color: COLORS.text },
     shopSub: { fontSize: 13, color: COLORS.textMuted, fontWeight: "600", marginTop: 3 },
@@ -856,7 +798,7 @@ const styles = StyleSheet.create({
         borderRadius: 12,
         gap: 4
     },
-    timePillText: { fontSize: 12, fontWeight: "800", color: COLORS.primary },
+    timePillText: { fontSize: 11, fontWeight: "800", color: COLORS.primary },
     center: { paddingVertical: 50, alignItems: "center" },
     emptyBox: { alignItems: "center", paddingVertical: 40, paddingHorizontal: 24 },
     emptyTitle: { fontSize: 18, fontWeight: "800", color: COLORS.text, marginTop: 12 },

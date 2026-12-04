@@ -3,8 +3,10 @@ import {
     collection,
     deleteDoc,
     doc,
+    getDoc,
     getDocs,
     query,
+    setDoc,
     updateDoc,
     where
 } from "firebase/firestore"
@@ -12,6 +14,37 @@ import { db, auth } from "../config/firebase"
 
 const dealCol = collection(db, "deals")
 const reserveCol = collection(db, "reservations")
+
+export const saveShop = async (
+    shopName: string,
+    shopType: string,
+    city: string,
+    phone: string
+) => {
+    const user = auth.currentUser
+    if (!user) return
+
+    const docRef = doc(db, "shops", user.uid)
+    await setDoc(docRef, {
+        userId: user.uid,
+        shopName,
+        shopType,
+        city,
+        phone,
+        createAt: new Date().toISOString()
+    })
+}
+
+export const getMyShop = async () => {
+    const user = auth.currentUser
+    if (!user) return null
+
+    const docRef = doc(db, "shops", user.uid)
+    const snap = await getDoc(docRef)
+    if (!snap.exists()) return null
+
+    return snap.data()
+}
 
 export const saveDeal = async (
     title: string,
@@ -47,7 +80,7 @@ export const saveDeal = async (
 
 export const getAllDeals = async () => {
     const snapshot = await getDocs(dealCol)
-    return snapshot.docs.map((d) => {
+    const list = snapshot.docs.map((d) => {
         const id = d.id
         const data = d.data()
         return {
@@ -67,6 +100,8 @@ export const getAllDeals = async () => {
             createAt: data.createAt
         }
     })
+
+    return list.sort((a: any, b: any) => (b.createAt || "").localeCompare(a.createAt || ""))
 }
 
 export const updateDeal = async (
@@ -82,7 +117,8 @@ export const updateDeal = async (
         title,
         shopName,
         discountPrice,
-        quantity
+        quantity,
+        pickupTime
     })
 }
 
@@ -91,7 +127,7 @@ export const deleteDeal = async (id: string) => {
     await deleteDoc(docRef)
 }
 
-export const saveReservation = async (deal: any) => {
+export const saveReservation = async (deal: any, qty: number = 1) => {
     const user = auth.currentUser
     const code = "RD-" + Math.floor(1000 + Math.random() * 9000)
 
@@ -100,7 +136,8 @@ export const saveReservation = async (deal: any) => {
         dealId: deal.id,
         title: deal.title,
         shopName: deal.shopName,
-        discountPrice: deal.discountPrice,
+        discountPrice: deal.discountPrice * qty,
+        quantity: qty,
         pickupTime: deal.pickupTime,
         city: deal.city,
         imageUrl: deal.imageUrl,
@@ -108,13 +145,16 @@ export const saveReservation = async (deal: any) => {
         createAt: new Date().toISOString()
     })
 
-    // reduce qty by 1
+    // reduce qty by selected amount
     if (deal.quantity > 0) {
         const docRef = doc(db, "deals", deal.id)
+        const newQty = Math.max(0, deal.quantity - qty)
         await updateDoc(docRef, {
-            quantity: deal.quantity - 1
+            quantity: newQty
         })
     }
+
+    return code
 }
 
 export const getMyReservations = async () => {
@@ -124,7 +164,7 @@ export const getMyReservations = async () => {
     const q = query(reserveCol, where("userId", "==", user?.uid))
     const snapshot = await getDocs(q)
 
-    return snapshot.docs.map((d) => {
+    const list = snapshot.docs.map((d) => {
         const id = d.id
         const data = d.data()
         return {
@@ -133,6 +173,7 @@ export const getMyReservations = async () => {
             title: data.title,
             shopName: data.shopName,
             discountPrice: data.discountPrice,
+            quantity: data.quantity || 1,
             pickupTime: data.pickupTime,
             city: data.city,
             imageUrl: data.imageUrl,
@@ -140,6 +181,8 @@ export const getMyReservations = async () => {
             createAt: data.createAt
         }
     })
+
+    return list.sort((a: any, b: any) => (b.createAt || "").localeCompare(a.createAt || ""))
 }
 
 export const deleteReservation = async (id: string) => {
