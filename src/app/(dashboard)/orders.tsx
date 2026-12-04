@@ -1,4 +1,4 @@
-import React, { useEffect } from "react"
+import React, { useEffect, useState, useCallback } from "react"
 import {
     View,
     Text,
@@ -17,9 +17,16 @@ import { COLORS } from "../../constants/theme"
 
 const OrdersScreen = () => {
     const { reservations, loading, fetchReservations } = useDealStore()
+    const [refreshing, setRefreshing] = useState(false)
 
     useEffect(() => {
         fetchReservations()
+    }, [])
+
+    const handleRefresh = useCallback(async () => {
+        setRefreshing(true)
+        await fetchReservations()
+        setRefreshing(false)
     }, [])
 
     const handleCancel = (id: string) => {
@@ -43,11 +50,11 @@ const OrdersScreen = () => {
     return (
         <View style={styles.container}>
             <View style={styles.header}>
-                <Text style={styles.title}>Reserved Packs 🎟️</Text>
+                <Text style={styles.title}>My Reservations 🎟️</Text>
                 <Text style={styles.sub}>Show your pickup code at the shop counter</Text>
             </View>
 
-            {loading ? (
+            {loading && reservations.length === 0 ? (
                 <View style={styles.center}>
                     <ActivityIndicator size="large" color={COLORS.primary} />
                 </View>
@@ -56,18 +63,20 @@ const OrdersScreen = () => {
                     data={reservations}
                     keyExtractor={(item: any) => item.id}
                     contentContainerStyle={styles.list}
+                    refreshing={refreshing}
+                    onRefresh={handleRefresh}
                     ListEmptyComponent={
                         <View style={styles.emptyBox}>
                             <Ionicons name="receipt-outline" size={52} color={COLORS.textMuted} />
                             <Text style={styles.emptyTitle}>No Reserved Packs Yet</Text>
                             <Text style={styles.emptySub}>
-                                Go to Explore tab and reserve a food pack to see your pickup ticket here.
+                                Browse deals on Home and reserve a food pack to get your pickup ticket.
                             </Text>
                         </View>
                     }
                     renderItem={({ item, index }: any) => (
                         <Animated.View
-                            entering={FadeInUp.duration(450).delay(index * 80)}
+                            entering={FadeInUp.duration(400).delay(index * 70)}
                             style={styles.card}
                         >
                             <View style={styles.topRow}>
@@ -77,22 +86,27 @@ const OrdersScreen = () => {
                                     <Text style={styles.dealTitle} numberOfLines={1}>
                                         {item.title}
                                     </Text>
-                                    <Text style={styles.time}>Pickup: {item.pickupTime}</Text>
+                                    <Text style={styles.time}>
+                                        {item.quantity || 1} pack • {item.pickupTime}
+                                    </Text>
                                     <Text style={styles.price}>Pay at Shop: Rs. {item.discountPrice}</Text>
                                 </View>
                             </View>
 
                             <View style={styles.ticketRow}>
                                 <View style={styles.codeBox}>
-                                    <Text style={styles.codeLabel}>PICKUP CODE</Text>
-                                    <Text style={styles.codeValue}>{item.pickupCode}</Text>
+                                    <Ionicons name="qr-code-outline" size={20} color={COLORS.primary} />
+                                    <View>
+                                        <Text style={styles.codeLabel}>PICKUP CODE</Text>
+                                        <Text style={styles.codeValue}>{item.pickupCode}</Text>
+                                    </View>
                                 </View>
 
                                 <TouchableOpacity
                                     style={styles.cancelBtn}
                                     onPress={() => handleCancel(item.id)}
                                 >
-                                    <Ionicons name="trash-outline" size={18} color={COLORS.danger} />
+                                    <Ionicons name="trash-outline" size={16} color={COLORS.danger} />
                                     <Text style={styles.cancelText}>Cancel</Text>
                                 </TouchableOpacity>
                             </View>
@@ -106,26 +120,33 @@ const OrdersScreen = () => {
 
 const styles = StyleSheet.create({
     container: { flex: 1, backgroundColor: COLORS.background },
-    header: { padding: 20, backgroundColor: "#FFFFFF", borderBottomWidth: 1, borderBottomColor: COLORS.border },
-    title: { fontSize: 24, fontWeight: "800", color: COLORS.text },
-    sub: { fontSize: 13, color: COLORS.textMuted, marginTop: 3 },
+    header: {
+        backgroundColor: COLORS.primary,
+        paddingHorizontal: 20,
+        paddingTop: 18,
+        paddingBottom: 20,
+        borderBottomLeftRadius: 24,
+        borderBottomRightRadius: 24
+    },
+    title: { fontSize: 23, fontWeight: "900", color: "#FFFFFF" },
+    sub: { fontSize: 13, color: "#CBD5E1", marginTop: 4 },
     center: { flex: 1, justifyContent: "center", alignItems: "center" },
     list: { padding: 16 },
     card: {
         backgroundColor: "#FFFFFF",
-        borderRadius: 18,
+        borderRadius: 20,
         padding: 14,
         marginBottom: 14,
         borderWidth: 1,
         borderColor: COLORS.border
     },
     topRow: { flexDirection: "row", gap: 12 },
-    img: { width: 78, height: 78, borderRadius: 12 },
+    img: { width: 80, height: 80, borderRadius: 14 },
     info: { flex: 1, justifyContent: "center" },
-    shop: { fontSize: 12, fontWeight: "700", color: COLORS.primary },
+    shop: { fontSize: 12, fontWeight: "800", color: COLORS.primary },
     dealTitle: { fontSize: 16, fontWeight: "800", color: COLORS.text, marginTop: 2 },
-    time: { fontSize: 12, color: COLORS.accent, fontWeight: "600", marginTop: 3 },
-    price: { fontSize: 14, fontWeight: "800", color: COLORS.text, marginTop: 4 },
+    time: { fontSize: 12, color: COLORS.accent, fontWeight: "700", marginTop: 3 },
+    price: { fontSize: 14, fontWeight: "900", color: COLORS.text, marginTop: 4 },
     ticketRow: {
         flexDirection: "row",
         justifyContent: "space-between",
@@ -136,25 +157,28 @@ const styles = StyleSheet.create({
         borderTopColor: COLORS.border
     },
     codeBox: {
+        flexDirection: "row",
+        alignItems: "center",
         backgroundColor: COLORS.successLight,
         paddingHorizontal: 14,
-        paddingVertical: 6,
-        borderRadius: 10
+        paddingVertical: 7,
+        borderRadius: 12,
+        gap: 10
     },
     codeLabel: { fontSize: 10, fontWeight: "700", color: COLORS.primaryDark },
-    codeValue: { fontSize: 17, fontWeight: "900", color: COLORS.primary, letterSpacing: 1 },
+    codeValue: { fontSize: 16, fontWeight: "900", color: COLORS.primary, letterSpacing: 1 },
     cancelBtn: {
         flexDirection: "row",
         alignItems: "center",
         backgroundColor: "#FEE2E2",
         paddingHorizontal: 12,
-        paddingVertical: 8,
-        borderRadius: 10,
+        paddingVertical: 9,
+        borderRadius: 12,
         gap: 5
     },
-    cancelText: { color: COLORS.danger, fontWeight: "700", fontSize: 13 },
+    cancelText: { color: COLORS.danger, fontWeight: "800", fontSize: 13 },
     emptyBox: { alignItems: "center", paddingVertical: 60, paddingHorizontal: 24 },
-    emptyTitle: { fontSize: 18, fontWeight: "700", color: COLORS.text, marginTop: 12 },
+    emptyTitle: { fontSize: 18, fontWeight: "800", color: COLORS.text, marginTop: 12 },
     emptySub: { fontSize: 13, color: COLORS.textMuted, textAlign: "center", marginTop: 6 }
 })
 
