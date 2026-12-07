@@ -9,7 +9,9 @@ import {
     KeyboardAvoidingView,
     Platform,
     ScrollView,
-    Image
+    Image,
+    Modal,
+    Alert
 } from "react-native"
 import { Link } from "expo-router"
 import { Ionicons } from "@expo/vector-icons"
@@ -22,12 +24,28 @@ const LoginScreen = () => {
     const [password, setPassword] = useState("")
     const [showPass, setShowPass] = useState(false)
 
-    const { login, isLoading, error, clearError } = useAuthStore()
+    // forgot password modal state
+    const [showForgot, setShowForgot] = useState(false)
+    const [resetEmail, setResetEmail] = useState("")
+
+    const { login, resetPassword, isLoading, error, clearError } = useAuthStore()
 
     // user login handle
     const handleLogin = async () => {
         if (!email.trim() || !password) return
         await login(email, password)
+    }
+
+    const handleSendReset = async () => {
+        if (!resetEmail.trim()) {
+            Alert.alert("Missing Email", "Please enter your email address.")
+            return
+        }
+        const ok = await resetPassword(resetEmail)
+        if (ok) {
+            setShowForgot(false)
+            Alert.alert("Reset Link Sent 📧", "Please check your inbox (and spam folder).")
+        }
     }
 
     return (
@@ -98,6 +116,17 @@ const LoginScreen = () => {
                         </View>
 
                         <TouchableOpacity
+                            style={styles.forgotWrap}
+                            onPress={() => {
+                                clearError()
+                                setResetEmail(email)
+                                setShowForgot(true)
+                            }}
+                        >
+                            <Text style={styles.forgotText}>Forgot Password?</Text>
+                        </TouchableOpacity>
+
+                        <TouchableOpacity
                             style={[styles.loginBtn, isLoading && styles.btnDisabled]}
                             onPress={handleLogin}
                             disabled={isLoading}
@@ -126,6 +155,52 @@ const LoginScreen = () => {
                     </Animated.View>
                 </ScrollView>
             </KeyboardAvoidingView>
+
+            {/* Forgot Password Modal */}
+            <Modal visible={showForgot} transparent animationType="fade">
+                <View style={styles.modalBg}>
+                    <View style={styles.modalCard}>
+                        <Text style={styles.modalTitle}>Reset Password 🔐</Text>
+                        <Text style={styles.modalSub}>
+                            Enter your account email and we will send you a password reset link.
+                        </Text>
+
+                        <View style={styles.inputBox}>
+                            <Ionicons name="mail-outline" size={20} color={COLORS.textMuted} />
+                            <TextInput
+                                style={styles.input}
+                                placeholder="you@example.com"
+                                placeholderTextColor={COLORS.textMuted}
+                                keyboardType="email-address"
+                                autoCapitalize="none"
+                                value={resetEmail}
+                                onChangeText={setResetEmail}
+                            />
+                        </View>
+
+                        <View style={styles.modalBtns}>
+                            <TouchableOpacity
+                                style={styles.cancelBtn}
+                                onPress={() => setShowForgot(false)}
+                            >
+                                <Text style={styles.cancelText}>Cancel</Text>
+                            </TouchableOpacity>
+
+                            <TouchableOpacity
+                                style={styles.sendBtn}
+                                onPress={handleSendReset}
+                                disabled={isLoading}
+                            >
+                                {isLoading ? (
+                                    <ActivityIndicator color="#fff" size="small" />
+                                ) : (
+                                    <Text style={styles.sendText}>Send Link</Text>
+                                )}
+                            </TouchableOpacity>
+                        </View>
+                    </View>
+                </View>
+            </Modal>
         </View>
     )
 }
@@ -138,7 +213,7 @@ const styles = StyleSheet.create({
     logoImg: {
         width: 310,
         height: 215,
-        marginVertical: 10
+        marginVertical: -14
     },
     title: { fontSize: 28, fontWeight: "800", color: COLORS.text, textAlign: "center" },
     sub: {
@@ -172,13 +247,15 @@ const styles = StyleSheet.create({
         gap: 10
     },
     input: { flex: 1, fontSize: 15, color: COLORS.text },
+    forgotWrap: { alignSelf: "flex-end", marginBottom: 14, marginTop: -4 },
+    forgotText: { color: COLORS.primary, fontSize: 13, fontWeight: "800" },
     loginBtn: {
         backgroundColor: COLORS.accent,
         height: 54,
         borderRadius: 27,
         justifyContent: "center",
         alignItems: "center",
-        marginTop: 8,
+        marginTop: 4,
         shadowColor: COLORS.accent,
         shadowOffset: { width: 0, height: 4 },
         shadowOpacity: 0.3,
@@ -202,8 +279,35 @@ const styles = StyleSheet.create({
     infoText: { color: COLORS.primary, fontSize: 12, fontWeight: "700" },
     footer: { flexDirection: "row", justifyContent: "center", marginTop: 22 },
     footerText: { color: COLORS.textMuted, fontSize: 14 },
-    signUpText: { color: COLORS.primary, fontSize: 14, fontWeight: "800" }
-
+    signUpText: { color: COLORS.primary, fontSize: 14, fontWeight: "800" },
+    modalBg: {
+        flex: 1,
+        backgroundColor: "rgba(0,0,0,0.5)",
+        justifyContent: "center",
+        padding: 22
+    },
+    modalCard: { backgroundColor: COLORS.background, borderRadius: 24, padding: 22 },
+    modalTitle: { fontSize: 20, fontWeight: "900", color: COLORS.text },
+    modalSub: { fontSize: 13, color: COLORS.textMuted, marginTop: 6, marginBottom: 16, lineHeight: 19 },
+    modalBtns: { flexDirection: "row", gap: 10, marginTop: 6 },
+    cancelBtn: {
+        flex: 1,
+        height: 46,
+        borderRadius: 23,
+        backgroundColor: "#E2E8F0",
+        justifyContent: "center",
+        alignItems: "center"
+    },
+    cancelText: { fontWeight: "700", color: COLORS.text },
+    sendBtn: {
+        flex: 1,
+        height: 46,
+        borderRadius: 23,
+        backgroundColor: COLORS.accent,
+        justifyContent: "center",
+        alignItems: "center"
+    },
+    sendText: { fontWeight: "800", color: "#FFFFFF" }
 })
 
 export default LoginScreen
