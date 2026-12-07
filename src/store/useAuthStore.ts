@@ -1,66 +1,69 @@
-import { create } from 'zustand';
-import { User } from 'firebase/auth';
+import { create } from "zustand"
 import {
     getAuthErrorMessage,
     loginUser,
     logoutUser,
     registerUser,
-} from '../services/authService';
+    resetUserPassword
+} from "../services/authService"
+import { sendNotify } from "../services/notifyService"
 
-interface AuthState {
-    user: User | null;
-    isLoading: boolean;
-    isAuthReady: boolean;
-    error: string | null;
-    setUser: (user: User | null) => void;
-    setAuthReady: (ready: boolean) => void;
-    login: (email: string, password: string) => Promise<boolean>;
-    register: (name: string, email: string, password: string) => Promise<boolean>;
-    logout: () => Promise<void>;
-    clearError: () => void;
-}
-
-export const useAuthStore = create<AuthState>((set) => ({
+export const useAuthStore = create<any>((set) => ({
     user: null,
     isLoading: false,
     isAuthReady: false,
     error: null,
 
-    setUser: (user) => set({ user }),
-    setAuthReady: (isAuthReady) => set({ isAuthReady }),
+    setUser: (user: any) => set({ user }),
+    setAuthReady: (isAuthReady: boolean) => set({ isAuthReady }),
     clearError: () => set({ error: null }),
 
-    login: async (email, password) => {
-        set({ isLoading: true, error: null });
+    login: async (email: string, password: string) => {
+        set({ isLoading: true, error: null })
         try {
-            const user = await loginUser(email, password);
-            set({ user, isLoading: false });
-            return true;
+            const user = await loginUser(email, password)
+            set({ user, isLoading: false })
+            await sendNotify("Welcome Back! 👋", "You signed in to RasaDeal.")
+            return true
         } catch (err) {
-            set({ error: getAuthErrorMessage(err), isLoading: false });
-            return false;
+            set({ error: getAuthErrorMessage(err), isLoading: false })
+            return false
         }
     },
 
-    register: async (name, email, password) => {
-        set({ isLoading: true, error: null });
+    register: async (name: string, email: string, password: string) => {
+        set({ isLoading: true, error: null })
         try {
-            const user = await registerUser(name, email, password);
-            set({ user, isLoading: false });
-            return true;
+            const user = await registerUser(name, email, password)
+            set({ user, isLoading: false })
+            await sendNotify("Welcome to RasaDeal! 🎉", "Account created successfully.")
+            return true
         } catch (err) {
-            set({ error: getAuthErrorMessage(err), isLoading: false });
-            return false;
+            set({ error: getAuthErrorMessage(err), isLoading: false })
+            return false
+        }
+    },
+
+    resetPassword: async (email: string) => {
+        set({ isLoading: true, error: null })
+        try {
+            await resetUserPassword(email)
+            set({ isLoading: false })
+            await sendNotify("Password Reset Sent 📧", "Check your email inbox to reset password.")
+            return true
+        } catch (err) {
+            set({ error: getAuthErrorMessage(err), isLoading: false })
+            return false
         }
     },
 
     logout: async () => {
-        set({ isLoading: true, error: null });
+        set({ isLoading: true, error: null })
         try {
-            await logoutUser();
-            set({ user: null, isLoading: false });
+            await logoutUser()
+            set({ user: null, isLoading: false })
         } catch (err) {
-            set({ error: getAuthErrorMessage(err), isLoading: false });
+            set({ error: getAuthErrorMessage(err), isLoading: false })
         }
-    },
-}));
+    }
+}))
