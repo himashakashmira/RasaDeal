@@ -22,7 +22,7 @@ export const sendNotify = async (title: string, body: string) => {
                     name: "Default",
                     importance: Notifications.AndroidImportance.MAX
                 })
-            } catch {}
+            } catch { }
         }
 
         await Notifications.scheduleNotificationAsync({
@@ -38,8 +38,8 @@ export const sendNotify = async (title: string, body: string) => {
 const EMAILJS_SERVICE_ID = "service_c2a3xve"
 const EMAILJS_TEMPLATE_ID = "template_yeazx9t"
 const EMAILJS_PUBLIC_KEY = "i3IRn38JtVetipYVs"
+const EMAILJS_PRIVATE_KEY = "LbMBW9DFzws_iMJG8sgu2"
 
-// send confirmation email when order reserved
 export const sendOrderEmail = async (
     toEmail: string,
     userName: string,
@@ -50,15 +50,19 @@ export const sendOrderEmail = async (
     pickupCode: string
 ) => {
     try {
-        if (!toEmail || EMAILJS_SERVICE_ID === "YOUR_SERVICE_ID") return
+        if (!toEmail) {
+            console.log("Email skipped: missing user email")
+            return
+        }
 
-        await fetch("https://api.emailjs.com/api/v1.0/email/send", {
+        const res = await fetch("https://api.emailjs.com/api/v1.0/email/send", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
                 service_id: EMAILJS_SERVICE_ID,
                 template_id: EMAILJS_TEMPLATE_ID,
                 user_id: EMAILJS_PUBLIC_KEY,
+                accessToken: EMAILJS_PRIVATE_KEY,
                 template_params: {
                     to_email: toEmail,
                     user_name: userName,
@@ -70,6 +74,9 @@ export const sendOrderEmail = async (
                 }
             })
         })
+
+        const msg = await res.text()
+        console.log("EmailJS response:", res.status, msg)
     } catch (err) {
         console.log("Email error:", err)
     }
