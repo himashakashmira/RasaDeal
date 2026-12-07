@@ -13,15 +13,17 @@ Notifications.setNotificationHandler({
 // show local notification on phone
 export const sendNotify = async (title: string, body: string) => {
     try {
-        if (Platform.OS === "android") {
-            await Notifications.setNotificationChannelAsync("default", {
-                name: "default",
-                importance: Notifications.AndroidImportance.MAX
-            })
-        }
-
         const { status } = await Notifications.requestPermissionsAsync()
         if (status !== "granted") return
+
+        if (Platform.OS === "android") {
+            try {
+                await Notifications.setNotificationChannelAsync("default", {
+                    name: "Default",
+                    importance: Notifications.AndroidImportance.MAX
+                })
+            } catch {}
+        }
 
         await Notifications.scheduleNotificationAsync({
             content: { title, body, sound: true },
@@ -33,9 +35,9 @@ export const sendNotify = async (title: string, body: string) => {
 }
 
 // EmailJS keys (replace with your free EmailJS account IDs)
-const EMAILJS_SERVICE_ID = "YOUR_SERVICE_ID"
-const EMAILJS_TEMPLATE_ID = "YOUR_TEMPLATE_ID"
-const EMAILJS_PUBLIC_KEY = "YOUR_PUBLIC_KEY"
+const EMAILJS_SERVICE_ID = "service_c2a3xve"
+const EMAILJS_TEMPLATE_ID = "template_yeazx9t"
+const EMAILJS_PUBLIC_KEY = "i3IRn38JtVetipYVs"
 
 // send confirmation email when order reserved
 export const sendOrderEmail = async (
