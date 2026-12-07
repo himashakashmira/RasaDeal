@@ -21,6 +21,7 @@ import { useDealStore } from "../../store/useDealStore"
 import { useAuthStore } from "../../store/useAuthStore"
 import { saveReservation } from "../../services/dealService"
 import { COLORS, CATEGORIES } from "../../constants/theme"
+import { sendNotify, sendOrderEmail } from "../../services/notifyService"
 
 const HEADER_BG =
     "https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=1000&q=80"
@@ -166,6 +167,20 @@ const HomeScreen = () => {
             await fetchReservations()
             setSelectedDeal(null)
             setSuccessCode(code)
+
+            await sendNotify(
+                "Order Reserved! 🎟️",
+                `${item.title} (${pickQty}x) • Code: ${code}`
+            )
+            await sendOrderEmail(
+                user?.email || "",
+                user?.displayName || "Food Saver",
+                item.title,
+                item.shopName,
+                item.discountPrice * pickQty,
+                item.pickupTime,
+                code
+            )
         } catch (err) {
             console.error(err)
             Alert.alert("Error", "Could not reserve deal.")

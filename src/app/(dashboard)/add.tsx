@@ -19,6 +19,7 @@ import { saveDeal, saveShop } from "../../services/dealService"
 import { useDealStore } from "../../store/useDealStore"
 import { useAuthStore } from "../../store/useAuthStore"
 import { COLORS } from "../../constants/theme"
+import { sendNotify } from "../../services/notifyService"
 
 const FOOD_CATS = ["Bakery", "Rice & Curry", "Cafe & Snacks", "Sweets", "Groceries"]
 const SHOP_TYPES = ["Bakery", "Restaurant", "Cafe", "Grocery"]
@@ -159,6 +160,7 @@ const AddDealScreen = () => {
                 imageUri || DEFAULT_IMG
             )
             await fetchDeals()
+            await sendNotify("Deal Published!", `${title.trim()} is now live on RasaDeal.`)
             Alert.alert("Success 🎉", "Your food deal is now live!")
             setTitle("")
             setDescription("")
