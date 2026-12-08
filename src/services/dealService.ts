@@ -185,7 +185,19 @@ export const getMyReservations = async () => {
     })
 }
 
-export const deleteReservation = async (id: string) => {
-    const docRef = doc(db, "reservations", id)
+export const deleteReservation = async (item: any) => {
+    const docRef = doc(db, "reservations", item.id)
     await deleteDoc(docRef)
+
+    if (item.dealId) {
+        const dealRef = doc(db, "deals", item.dealId)
+        const snap = await getDoc(dealRef)
+        if (snap.exists()) {
+            const currentQty = snap.data().quantity || 0
+            const restoreQty = Number(item.quantity) || 1
+            await updateDoc(dealRef, {
+                quantity: currentQty + restoreQty
+            })
+        }
+    }
 }

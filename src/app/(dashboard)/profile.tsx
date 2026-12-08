@@ -20,6 +20,7 @@ import { deleteDeal, updateDeal, saveShop } from "../../services/dealService"
 import { getUserProfile, saveUserProfile } from "../../services/authService"
 import { auth } from "../../config/firebase"
 import { COLORS } from "../../constants/theme"
+import { sendNotify } from "../../services/notifyService"
 
 const ProfileScreen = () => {
     const router = useRouter()
@@ -145,7 +146,7 @@ const ProfileScreen = () => {
         }
     }
 
-    const handleDelete = (id: string) => {
+    const handleDelete = (item: any) => {
         Alert.alert("Delete Deal", "Are you sure you want to delete this deal?", [
             { text: "Cancel", style: "cancel" },
             {
@@ -153,8 +154,13 @@ const ProfileScreen = () => {
                 style: "destructive",
                 onPress: async () => {
                     try {
-                        await deleteDeal(id)
-                        fetchDeals()
+                        await deleteDeal(item.id)
+                        await fetchDeals()
+                        await sendNotify(
+                            "Deal Deleted 🗑️",
+                            `${item.title} was removed from RasaDeal.`
+                        )
+                        Alert.alert("Deleted", "Your food deal has been deleted.")
                     } catch (err) {
                         console.error(err)
                     }
@@ -290,7 +296,7 @@ const ProfileScreen = () => {
 
                                     <TouchableOpacity
                                         style={styles.delBtn}
-                                        onPress={() => handleDelete(item.id)}
+                                        onPress={() => handleDelete(item)}
                                     >
                                         <Ionicons name="trash-outline" size={16} color={COLORS.danger} />
                                         <Text style={styles.delText}>Delete</Text>

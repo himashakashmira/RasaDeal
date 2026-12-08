@@ -14,9 +14,10 @@ import Animated, { FadeInUp } from "react-native-reanimated"
 import { useDealStore } from "../../store/useDealStore"
 import { deleteReservation } from "../../services/dealService"
 import { COLORS } from "../../constants/theme"
+import { sendNotify } from "../../services/notifyService"
 
 const OrdersScreen = () => {
-    const { reservations, loading, fetchReservations } = useDealStore()
+    const { reservations, loading, fetchReservations, fetchDeals } = useDealStore()
     const [refreshing, setRefreshing] = useState(false)
 
     useEffect(() => {
@@ -129,7 +130,7 @@ const OrdersScreen = () => {
 
                                     <TouchableOpacity
                                         style={styles.cancelBtn}
-                                        onPress={() => handleCancel(item.id)}
+                                        onPress={() => handleCancel(item)}
                                     >
                                         <Ionicons name="trash-outline" size={16} color={COLORS.danger} />
                                         <Text style={styles.cancelText}>Cancel</Text>
