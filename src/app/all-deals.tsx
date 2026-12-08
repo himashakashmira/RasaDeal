@@ -86,14 +86,17 @@ const AllDealsScreen = () => {
         }
     }
 
+
+
     const filtered = deals.filter((item: any) => {
+        const notExpired = !item.expiresAt || Date.now() <= item.expiresAt
         const matchCat = selectedCat === "All" || item.category === selectedCat
         const matchSearch =
             item.title?.toLowerCase().includes(search.toLowerCase()) ||
             item.shopName?.toLowerCase().includes(search.toLowerCase()) ||
             item.city?.toLowerCase().includes(search.toLowerCase()) ||
             item.description?.toLowerCase().includes(search.toLowerCase())
-        return matchCat && matchSearch
+        return notExpired && matchCat && matchSearch
     })
 
     return (
