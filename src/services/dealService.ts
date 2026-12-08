@@ -57,7 +57,8 @@ export const saveDeal = async (
     pickupTime: string,
     city: string,
     phone: string,
-    imageUrl: string
+    imageUrl: string,
+    expiresAt: number
 ) => {
     const user = auth.currentUser
 
@@ -74,13 +75,14 @@ export const saveDeal = async (
         city,
         phone,
         imageUrl,
+        expiresAt,
         createAt: new Date().toISOString()
     })
 }
 
 export const getAllDeals = async () => {
     const snapshot = await getDocs(dealCol)
-    const list = snapshot.docs.map((d) => {
+    return snapshot.docs.map((d) => {
         const id = d.id
         const data = d.data()
         return {
@@ -97,11 +99,10 @@ export const getAllDeals = async () => {
             city: data.city,
             phone: data.phone,
             imageUrl: data.imageUrl,
+            expiresAt: data.expiresAt || null,
             createAt: data.createAt
         }
     })
-
-    return list.sort((a: any, b: any) => (b.createAt || "").localeCompare(a.createAt || ""))
 }
 
 export const updateDeal = async (
@@ -142,10 +143,10 @@ export const saveReservation = async (deal: any, qty: number = 1) => {
         city: deal.city,
         imageUrl: deal.imageUrl,
         pickupCode: code,
+        expiresAt: deal.expiresAt || null,
         createAt: new Date().toISOString()
     })
 
-    // reduce qty by selected amount
     if (deal.quantity > 0) {
         const docRef = doc(db, "deals", deal.id)
         const newQty = Math.max(0, deal.quantity - qty)
@@ -164,7 +165,7 @@ export const getMyReservations = async () => {
     const q = query(reserveCol, where("userId", "==", user?.uid))
     const snapshot = await getDocs(q)
 
-    const list = snapshot.docs.map((d) => {
+    return snapshot.docs.map((d) => {
         const id = d.id
         const data = d.data()
         return {
@@ -178,11 +179,10 @@ export const getMyReservations = async () => {
             city: data.city,
             imageUrl: data.imageUrl,
             pickupCode: data.pickupCode,
+            expiresAt: data.expiresAt || null,
             createAt: data.createAt
         }
     })
-
-    return list.sort((a: any, b: any) => (b.createAt || "").localeCompare(a.createAt || ""))
 }
 
 export const deleteReservation = async (id: string) => {

@@ -16,13 +16,14 @@ import { Ionicons } from "@expo/vector-icons"
 import { useRouter } from "expo-router"
 import Animated, { FadeInDown } from "react-native-reanimated"
 import { saveDeal, saveShop } from "../../services/dealService"
+import { sendNotify } from "../../services/notifyService"
 import { useDealStore } from "../../store/useDealStore"
 import { useAuthStore } from "../../store/useAuthStore"
 import { COLORS } from "../../constants/theme"
-import { sendNotify } from "../../services/notifyService"
 
 const FOOD_CATS = ["Bakery", "Rice & Curry", "Cafe & Snacks", "Sweets", "Groceries"]
 const SHOP_TYPES = ["Bakery", "Restaurant", "Cafe", "Grocery"]
+const VALID_HOURS = [2, 4, 8, 24]
 const DEFAULT_IMG =
     "https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=800&q=80"
 
@@ -46,6 +47,7 @@ const AddDealScreen = () => {
     const [discountPrice, setDiscountPrice] = useState("")
     const [quantity, setQuantity] = useState("3")
     const [pickupTime, setPickupTime] = useState("7:00 PM - 9:30 PM")
+    const [validHours, setValidHours] = useState(4)
     const [imageUri, setImageUri] = useState("")
     const [saving, setSaving] = useState(false)
     const [locLoading, setLocLoading] = useState(false)
@@ -80,7 +82,6 @@ const AddDealScreen = () => {
         }
     }
 
-    // register shop once
     const handleRegisterShop = async () => {
         if (!shopName.trim() || !city.trim() || !phone.trim()) {
             Alert.alert("Missing Info", "Please fill shop name, city and contact phone.")
@@ -100,7 +101,6 @@ const AddDealScreen = () => {
         }
     }
 
-    // take photo using camera
     const takePhoto = async () => {
         const { status } = await ImagePicker.requestCameraPermissionsAsync()
         if (status === "granted") {
@@ -119,7 +119,6 @@ const AddDealScreen = () => {
         }
     }
 
-    // pick image from gallery
     const pickFromGallery = async () => {
         const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync()
         if (status === "granted") {
@@ -146,6 +145,9 @@ const AddDealScreen = () => {
 
         try {
             setSaving(true)
+            // calc expiry time in milliseconds
+            const expiresAt = Date.now() + validHours * 60 * 60 * 1000
+
             await saveDeal(
                 title.trim(),
                 myShop.shopName,
@@ -157,10 +159,11 @@ const AddDealScreen = () => {
                 pickupTime.trim(),
                 myShop.city,
                 myShop.phone,
-                imageUri || DEFAULT_IMG
+                imageUri || DEFAULT_IMG,
+                expiresAt
             )
             await fetchDeals()
-            await sendNotify("Deal Published!", `${title.trim()} is now live on RasaDeal.`)
+            await sendNotify("Deal Published! 🥐", `${title.trim()} is now live on RasaDeal.`)
             Alert.alert("Success 🎉", "Your food deal is now live!")
             setTitle("")
             setDescription("")
@@ -176,7 +179,6 @@ const AddDealScreen = () => {
         }
     }
 
-    // calc discount percentage preview
     const origNum = Number(originalPrice)
     const discNum = Number(discountPrice)
     const discountPercent =
@@ -184,7 +186,6 @@ const AddDealScreen = () => {
             ? Math.round(((origNum - discNum) / origNum) * 100)
             : 0
 
-    // show shop onboarding first if user has no shop
     if (!myShop) {
         return (
             <ScrollView style={styles.container} contentContainerStyle={styles.scroll}>
@@ -228,7 +229,7 @@ const AddDealScreen = () => {
                         <View style={styles.locRow}>
                             <TextInput
                                 style={[styles.input, { flex: 1, marginBottom: 0 }]}
-                                placeholder="Ex: Panadura / Colombo"
+                                placeholder="Ex: Beliatta / Colombo"
                                 placeholderTextColor={COLORS.textMuted}
                                 value={city}
                                 onChangeText={setCity}
@@ -376,6 +377,26 @@ const AddDealScreen = () => {
                         ))}
                     </ScrollView>
 
+                    <Text style={styles.label}>Valid For (Auto-Expires After)</Text>
+                    <View style={styles.hoursRow}>
+                        {VALID_HOURS.map((hr) => (
+                            <TouchableOpacity
+                                key={hr}
+                                style={[styles.hourChip, validHours === hr && styles.hourChipActive]}
+                                onPress={() => setValidHours(hr)}
+                            >
+                                <Text
+                                    style={[
+                                        styles.hourText,
+                                        validHours === hr && styles.hourTextActive
+                                    ]}
+                                >
+                                    {hr} Hours
+                                </Text>
+                            </TouchableOpacity>
+                        ))}
+                    </View>
+
                     <View style={styles.row}>
                         <View style={styles.half}>
                             <Text style={styles.label}>Packs Available</Text>
@@ -521,6 +542,19 @@ const styles = StyleSheet.create({
     catChipActive: { backgroundColor: COLORS.accent, borderColor: COLORS.accent },
     catText: { fontSize: 12, fontWeight: "700", color: COLORS.textMuted },
     catTextActive: { color: "#FFFFFF" },
+    hoursRow: { flexDirection: "row", gap: 8, marginBottom: 14 },
+    hourChip: {
+        flex: 1,
+        paddingVertical: 9,
+        borderRadius: 12,
+        backgroundColor: COLORS.background,
+        borderWidth: 1,
+        borderColor: COLORS.border,
+        alignItems: "center"
+    },
+    hourChipActive: { backgroundColor: COLORS.primary, borderColor: COLORS.primary },
+    hourText: { fontSize: 12, fontWeight: "700", color: COLORS.textMuted },
+    hourTextActive: { color: "#FFFFFF" },
     input: {
         backgroundColor: COLORS.background,
         borderWidth: 1,

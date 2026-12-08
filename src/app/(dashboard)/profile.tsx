@@ -109,9 +109,12 @@ const ProfileScreen = () => {
         }
     }
 
-    // filter deals posted by logged user
     const myDeals = deals.filter((d: any) => d.userId === user?.uid)
-    const totalPacksLeft = myDeals.reduce((sum: number, d: any) => sum + (Number(d.quantity) || 0), 0)
+
+    let totalPacksLeft = 0
+    myDeals.forEach((d: any) => {
+        totalPacksLeft = totalPacksLeft + (Number(d.quantity) || 0)
+    })
 
     const openEditModal = (item: any) => {
         setEditItem(item)
@@ -172,9 +175,7 @@ const ProfileScreen = () => {
                     <View style={{ flex: 1 }}>
                         <Text style={styles.name}>{user?.displayName || "Food Saver"}</Text>
                         <Text style={styles.email}>{user?.email}</Text>
-                        {userPhone ? (
-                            <Text style={styles.phoneText}>📞 {userPhone}</Text>
-                        ) : null}
+                        {userPhone ? <Text style={styles.phoneText}>📞 {userPhone}</Text> : null}
                         <View style={styles.roleBadge}>
                             <Text style={styles.roleText}>
                                 {myShop ? `Shop Partner • ${myShop.shopName}` : "Food Saver"}
@@ -245,38 +246,60 @@ const ProfileScreen = () => {
                         </TouchableOpacity>
                     </View>
                 }
-                renderItem={({ item }: any) => (
-                    <View style={styles.card}>
-                        <Image source={{ uri: item.imageUrl }} style={styles.img} />
-                        <View style={styles.info}>
-                            <Text style={styles.shop}>{item.shopName}</Text>
-                            <Text style={styles.title} numberOfLines={1}>
-                                {item.title}
-                            </Text>
-                            <Text style={styles.meta}>
-                                Rs. {item.discountPrice} • {item.quantity} Left
-                            </Text>
+                renderItem={({ item }: any) => {
+                    const expired = item.expiresAt && Date.now() > item.expiresAt
 
-                            <View style={styles.btnRow}>
-                                <TouchableOpacity
-                                    style={styles.editBtn}
-                                    onPress={() => openEditModal(item)}
-                                >
-                                    <Ionicons name="create-outline" size={16} color={COLORS.primary} />
-                                    <Text style={styles.editText}>Edit</Text>
-                                </TouchableOpacity>
+                    return (
+                        <View style={styles.card}>
+                            <Image source={{ uri: item.imageUrl }} style={styles.img} />
+                            <View style={styles.info}>
+                                <View style={styles.shopStatusRow}>
+                                    <Text style={styles.shop}>{item.shopName}</Text>
+                                    <View
+                                        style={[
+                                            styles.statusBadge,
+                                            expired ? styles.expiredBg : styles.activeBg
+                                        ]}
+                                    >
+                                        <Text
+                                            style={[
+                                                styles.statusText,
+                                                expired ? styles.expiredText : styles.activeText
+                                            ]}
+                                        >
+                                            {expired ? "EXPIRED" : "ACTIVE"}
+                                        </Text>
+                                    </View>
+                                </View>
 
-                                <TouchableOpacity
-                                    style={styles.delBtn}
-                                    onPress={() => handleDelete(item.id)}
-                                >
-                                    <Ionicons name="trash-outline" size={16} color={COLORS.danger} />
-                                    <Text style={styles.delText}>Delete</Text>
-                                </TouchableOpacity>
+                                <Text style={styles.title} numberOfLines={1}>
+                                    {item.title}
+                                </Text>
+                                <Text style={styles.meta}>
+                                    Rs. {item.discountPrice} • {item.quantity} Left
+                                </Text>
+
+                                <View style={styles.btnRow}>
+                                    <TouchableOpacity
+                                        style={styles.editBtn}
+                                        onPress={() => openEditModal(item)}
+                                    >
+                                        <Ionicons name="create-outline" size={16} color={COLORS.primary} />
+                                        <Text style={styles.editText}>Edit</Text>
+                                    </TouchableOpacity>
+
+                                    <TouchableOpacity
+                                        style={styles.delBtn}
+                                        onPress={() => handleDelete(item.id)}
+                                    >
+                                        <Ionicons name="trash-outline" size={16} color={COLORS.danger} />
+                                        <Text style={styles.delText}>Delete</Text>
+                                    </TouchableOpacity>
+                                </View>
                             </View>
                         </View>
-                    </View>
-                )}
+                    )
+                }}
             />
 
             {/* Profile Settings Modal */}
@@ -285,7 +308,7 @@ const ProfileScreen = () => {
                     <View style={styles.modalCard}>
                         <ScrollView showsVerticalScrollIndicator={false}>
                             <View style={styles.modalTopRow}>
-                                <Text style={styles.modalTitle}>Profile Settings</Text>
+                                <Text style={styles.modalTitle}>Profile Settings ⚙️</Text>
                                 <TouchableOpacity onPress={() => setShowSettings(false)}>
                                     <Ionicons name="close" size={24} color={COLORS.text} />
                                 </TouchableOpacity>
@@ -494,7 +517,14 @@ const styles = StyleSheet.create({
     },
     img: { width: 88, height: 88, borderRadius: 14 },
     info: { flex: 1, justifyContent: "space-between" },
+    shopStatusRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
     shop: { fontSize: 12, fontWeight: "800", color: COLORS.primary },
+    statusBadge: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 7 },
+    activeBg: { backgroundColor: COLORS.successLight },
+    expiredBg: { backgroundColor: "#FEE2E2" },
+    statusText: { fontSize: 10, fontWeight: "900" },
+    activeText: { color: COLORS.primary },
+    expiredText: { color: COLORS.danger },
     title: { fontSize: 15, fontWeight: "800", color: COLORS.text },
     meta: { fontSize: 13, fontWeight: "700", color: COLORS.accent },
     btnRow: { flexDirection: "row", gap: 8, marginTop: 6 },

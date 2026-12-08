@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from "react"
+import React, { useEffect, useState } from "react"
 import {
     View,
     Text,
@@ -23,11 +23,11 @@ const OrdersScreen = () => {
         fetchReservations()
     }, [])
 
-    const handleRefresh = useCallback(async () => {
+    const handleRefresh = async () => {
         setRefreshing(true)
         await fetchReservations()
         setRefreshing(false)
-    }, [])
+    }
 
     const handleCancel = (id: string) => {
         Alert.alert("Cancel Reservation", "Do you want to cancel this pickup?", [
@@ -74,44 +74,70 @@ const OrdersScreen = () => {
                             </Text>
                         </View>
                     }
-                    renderItem={({ item, index }: any) => (
-                        <Animated.View
-                            entering={FadeInUp.duration(400).delay(index * 70)}
-                            style={styles.card}
-                        >
-                            <View style={styles.topRow}>
-                                <Image source={{ uri: item.imageUrl }} style={styles.img} />
-                                <View style={styles.info}>
-                                    <Text style={styles.shop}>{item.shopName}</Text>
-                                    <Text style={styles.dealTitle} numberOfLines={1}>
-                                        {item.title}
-                                    </Text>
-                                    <Text style={styles.time}>
-                                        {item.quantity || 1} pack • {item.pickupTime}
-                                    </Text>
-                                    <Text style={styles.price}>Pay at Shop: Rs. {item.discountPrice}</Text>
-                                </View>
-                            </View>
+                    renderItem={({ item, index }: any) => {
+                        const expired = item.expiresAt && Date.now() > item.expiresAt
 
-                            <View style={styles.ticketRow}>
-                                <View style={styles.codeBox}>
-                                    <Ionicons name="qr-code-outline" size={20} color={COLORS.primary} />
-                                    <View>
-                                        <Text style={styles.codeLabel}>PICKUP CODE</Text>
-                                        <Text style={styles.codeValue}>{item.pickupCode}</Text>
+                        return (
+                            <Animated.View
+                                entering={FadeInUp.duration(400).delay(index * 70)}
+                                style={styles.card}
+                            >
+                                <View style={styles.topRow}>
+                                    <Image source={{ uri: item.imageUrl }} style={styles.img} />
+                                    <View style={styles.info}>
+                                        <View style={styles.shopStatusRow}>
+                                            <Text style={styles.shop}>{item.shopName}</Text>
+                                            <View
+                                                style={[
+                                                    styles.statusBadge,
+                                                    expired ? styles.expiredBg : styles.activeBg
+                                                ]}
+                                            >
+                                                <Text
+                                                    style={[
+                                                        styles.statusText,
+                                                        expired
+                                                            ? styles.expiredText
+                                                            : styles.activeText
+                                                    ]}
+                                                >
+                                                    {expired ? "EXPIRED" : "ACTIVE"}
+                                                </Text>
+                                            </View>
+                                        </View>
+
+                                        <Text style={styles.dealTitle} numberOfLines={1}>
+                                            {item.title}
+                                        </Text>
+                                        <Text style={styles.time}>
+                                            {item.quantity || 1} pack • {item.pickupTime}
+                                        </Text>
+                                        <Text style={styles.price}>
+                                            Pay at Shop: Rs. {item.discountPrice}
+                                        </Text>
                                     </View>
                                 </View>
 
-                                <TouchableOpacity
-                                    style={styles.cancelBtn}
-                                    onPress={() => handleCancel(item.id)}
-                                >
-                                    <Ionicons name="trash-outline" size={16} color={COLORS.danger} />
-                                    <Text style={styles.cancelText}>Cancel</Text>
-                                </TouchableOpacity>
-                            </View>
-                        </Animated.View>
-                    )}
+                                <View style={styles.ticketRow}>
+                                    <View style={styles.codeBox}>
+                                        <Ionicons name="qr-code-outline" size={20} color={COLORS.primary} />
+                                        <View>
+                                            <Text style={styles.codeLabel}>PICKUP CODE</Text>
+                                            <Text style={styles.codeValue}>{item.pickupCode}</Text>
+                                        </View>
+                                    </View>
+
+                                    <TouchableOpacity
+                                        style={styles.cancelBtn}
+                                        onPress={() => handleCancel(item.id)}
+                                    >
+                                        <Ionicons name="trash-outline" size={16} color={COLORS.danger} />
+                                        <Text style={styles.cancelText}>Cancel</Text>
+                                    </TouchableOpacity>
+                                </View>
+                            </Animated.View>
+                        )
+                    }}
                 />
             )}
         </View>
@@ -143,7 +169,14 @@ const styles = StyleSheet.create({
     topRow: { flexDirection: "row", gap: 12 },
     img: { width: 80, height: 80, borderRadius: 14 },
     info: { flex: 1, justifyContent: "center" },
+    shopStatusRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
     shop: { fontSize: 12, fontWeight: "800", color: COLORS.primary },
+    statusBadge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8 },
+    activeBg: { backgroundColor: COLORS.successLight },
+    expiredBg: { backgroundColor: "#FEE2E2" },
+    statusText: { fontSize: 10, fontWeight: "900" },
+    activeText: { color: COLORS.primary },
+    expiredText: { color: COLORS.danger },
     dealTitle: { fontSize: 16, fontWeight: "800", color: COLORS.text, marginTop: 2 },
     time: { fontSize: 12, color: COLORS.accent, fontWeight: "700", marginTop: 3 },
     price: { fontSize: 14, fontWeight: "900", color: COLORS.text, marginTop: 4 },
