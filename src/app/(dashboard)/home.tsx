@@ -40,7 +40,11 @@ const POPULAR_CITIES = [
     "Kandy"
 ]
 
-// get discount percent
+const isExpired = (item: any) => {
+    if (!item.expiresAt) return false
+    return Date.now() > item.expiresAt
+}
+
 const getDiscount = (item: any) => {
     if (!item.originalPrice || item.originalPrice <= 0) return 50
     return Math.round(((item.originalPrice - item.discountPrice) / item.originalPrice) * 100)
@@ -138,8 +142,9 @@ const HomeScreen = () => {
     const dbCities = deals.map((d: any) => d.city).filter(Boolean)
     const cityList = Array.from(new Set([...POPULAR_CITIES, ...dbCities]))
 
-    // top 3 highest discount deals from db for carousel
-    const featuredDeals = deals
+    const activeDeals = deals.filter((item: any) => !isExpired(item))
+
+    const featuredDeals = activeDeals
         .filter((d: any) => d.quantity > 0)
         .sort((a: any, b: any) => getDiscount(b) - getDiscount(a))
         .slice(0, 3)
@@ -239,7 +244,7 @@ const HomeScreen = () => {
     }
 
     // filter deals by category, city and search
-    const filteredDeals = deals.filter((item: any) => {
+    const filteredDeals = activeDeals.filter((item: any) => {
         const matchCat = selectedCat === "All" || item.category === selectedCat
         const matchCity =
             selectedCity === "All Areas" ||
