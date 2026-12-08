@@ -8,34 +8,110 @@ import {
     TextInput,
     Modal,
     StyleSheet,
-    Alert
+    Alert,
+    ScrollView,
+    ActivityIndicator
 } from "react-native"
 import { Ionicons } from "@expo/vector-icons"
 import { useRouter } from "expo-router"
 import { useAuthStore } from "../../store/useAuthStore"
 import { useDealStore } from "../../store/useDealStore"
-import { deleteDeal, updateDeal } from "../../services/dealService"
+import { deleteDeal, updateDeal, saveShop } from "../../services/dealService"
+import { getUserProfile, saveUserProfile } from "../../services/authService"
+import { auth } from "../../config/firebase"
 import { COLORS } from "../../constants/theme"
 
 const ProfileScreen = () => {
     const router = useRouter()
-    const { user, logout } = useAuthStore()
+    const { user, setUser, resetPassword, logout } = useAuthStore()
     const { deals, reservations, myShop, fetchDeals, fetchMyShop } = useDealStore()
 
-    useEffect(() => {
-        fetchMyShop()
-    }, [user?.uid])
+    const [userPhone, setUserPhone] = useState("")
 
-    // filter deals posted by logged user
-    const myDeals = deals.filter((d: any) => d.userId === user?.uid)
-    const totalPacksLeft = myDeals.reduce((sum: number, d: any) => sum + (Number(d.quantity) || 0), 0)
+    // settings modal states
+    const [showSettings, setShowSettings] = useState(false)
+    const [setName, setSetName] = useState("")
+    const [setPhone, setSetPhone] = useState("")
+    const [setShopName, setSetShopName] = useState("")
+    const [setShopCity, setSetShopCity] = useState("")
+    const [savingProfile, setSavingProfile] = useState(false)
 
+    // edit deal modal states
     const [editItem, setEditItem] = useState<any>(null)
     const [editTitle, setEditTitle] = useState("")
     const [editShop, setEditShop] = useState("")
     const [editPrice, setEditPrice] = useState("")
     const [editQty, setEditQty] = useState("")
     const [editTime, setEditTime] = useState("")
+
+    useEffect(() => {
+        fetchMyShop()
+        loadUserData()
+    }, [user?.uid])
+
+    const loadUserData = async () => {
+        const profile = await getUserProfile()
+        if (profile?.phone) {
+            setUserPhone(profile.phone)
+        }
+    }
+
+    const openSettings = () => {
+        setSetName(user?.displayName || "")
+        setSetPhone(userPhone || myShop?.phone || "")
+        setSetShopName(myShop?.shopName || "")
+        setSetShopCity(myShop?.city || "")
+        setShowSettings(true)
+    }
+
+    const handleSaveSettings = async () => {
+        if (!setName.trim()) {
+            Alert.alert("Missing Name", "Please enter your full name.")
+            return
+        }
+
+        try {
+            setSavingProfile(true)
+            await saveUserProfile(setName, setPhone)
+
+            if (myShop && setShopName.trim() && setShopCity.trim()) {
+                await saveShop(
+                    setShopName.trim(),
+                    myShop.shopType,
+                    setShopCity.trim(),
+                    setPhone.trim() || myShop.phone
+                )
+                await fetchMyShop()
+            }
+
+            if (auth.currentUser) {
+                setUser({ ...auth.currentUser })
+            }
+            setUserPhone(setPhone.trim())
+            setShowSettings(false)
+            Alert.alert("Saved 🎉", "Your profile details have been updated!")
+        } catch (err) {
+            console.error(err)
+            Alert.alert("Error", "Could not update profile.")
+        } finally {
+            setSavingProfile(false)
+        }
+    }
+
+    const handleChangePassword = async () => {
+        if (!user?.email) return
+        const ok = await resetPassword(user.email)
+        if (ok) {
+            Alert.alert(
+                "Reset Email Sent 📧",
+                `Password reset link sent to ${user.email}. Check your inbox or spam.`
+            )
+        }
+    }
+
+    // filter deals posted by logged user
+    const myDeals = deals.filter((d: any) => d.userId === user?.uid)
+    const totalPacksLeft = myDeals.reduce((sum: number, d: any) => sum + (Number(d.quantity) || 0), 0)
 
     const openEditModal = (item: any) => {
         setEditItem(item)
@@ -96,15 +172,24 @@ const ProfileScreen = () => {
                     <View style={{ flex: 1 }}>
                         <Text style={styles.name}>{user?.displayName || "Food Saver"}</Text>
                         <Text style={styles.email}>{user?.email}</Text>
+                        {userPhone ? (
+                            <Text style={styles.phoneText}>📞 {userPhone}</Text>
+                        ) : null}
                         <View style={styles.roleBadge}>
                             <Text style={styles.roleText}>
                                 {myShop ? `Shop Partner • ${myShop.shopName}` : "Food Saver"}
                             </Text>
                         </View>
                     </View>
-                    <TouchableOpacity style={styles.logoutBtn} onPress={logout}>
-                        <Ionicons name="log-out-outline" size={20} color="#FFFFFF" />
-                    </TouchableOpacity>
+
+                    <View style={styles.topBtns}>
+                        <TouchableOpacity style={styles.settingsBtn} onPress={openSettings}>
+                            <Ionicons name="settings-outline" size={20} color="#FFFFFF" />
+                        </TouchableOpacity>
+                        <TouchableOpacity style={styles.logoutBtn} onPress={logout}>
+                            <Ionicons name="log-out-outline" size={20} color="#FFFFFF" />
+                        </TouchableOpacity>
+                    </View>
                 </View>
 
                 <View style={styles.statsRow}>
@@ -194,6 +279,78 @@ const ProfileScreen = () => {
                 )}
             />
 
+            {/* Profile Settings Modal */}
+            <Modal visible={showSettings} transparent animationType="slide">
+                <View style={styles.modalBg}>
+                    <View style={styles.modalCard}>
+                        <ScrollView showsVerticalScrollIndicator={false}>
+                            <View style={styles.modalTopRow}>
+                                <Text style={styles.modalTitle}>Profile Settings</Text>
+                                <TouchableOpacity onPress={() => setShowSettings(false)}>
+                                    <Ionicons name="close" size={24} color={COLORS.text} />
+                                </TouchableOpacity>
+                            </View>
+
+                            <Text style={styles.label}>Full Name</Text>
+                            <TextInput
+                                style={styles.input}
+                                placeholder="Your Name"
+                                value={setName}
+                                onChangeText={setSetName}
+                            />
+
+                            <Text style={styles.label}>Mobile Number</Text>
+                            <TextInput
+                                style={styles.input}
+                                placeholder="0771234567"
+                                keyboardType="phone-pad"
+                                value={setPhone}
+                                onChangeText={setSetPhone}
+                            />
+
+                            {myShop && (
+                                <>
+                                    <Text style={styles.label}>Shop / Restaurant Name</Text>
+                                    <TextInput
+                                        style={styles.input}
+                                        value={setShopName}
+                                        onChangeText={setSetShopName}
+                                    />
+
+                                    <Text style={styles.label}>Shop Town / City</Text>
+                                    <TextInput
+                                        style={styles.input}
+                                        value={setShopCity}
+                                        onChangeText={setSetShopCity}
+                                    />
+                                </>
+                            )}
+
+                            <TouchableOpacity
+                                style={styles.saveFullBtn}
+                                onPress={handleSaveSettings}
+                                disabled={savingProfile}
+                            >
+                                {savingProfile ? (
+                                    <ActivityIndicator color="#FFFFFF" />
+                                ) : (
+                                    <Text style={styles.saveModalText}>Save Changes</Text>
+                                )}
+                            </TouchableOpacity>
+
+                            <TouchableOpacity
+                                style={styles.resetPassBtn}
+                                onPress={handleChangePassword}
+                            >
+                                <Ionicons name="key-outline" size={17} color={COLORS.primary} />
+                                <Text style={styles.resetPassText}>Send Password Reset Email</Text>
+                            </TouchableOpacity>
+                        </ScrollView>
+                    </View>
+                </View>
+            </Modal>
+
+            {/* Edit Food Deal Modal */}
             <Modal visible={!!editItem} transparent animationType="slide">
                 <View style={styles.modalBg}>
                     <View style={styles.modalCard}>
@@ -265,7 +422,7 @@ const styles = StyleSheet.create({
         borderBottomLeftRadius: 26,
         borderBottomRightRadius: 26
     },
-    profileRow: { flexDirection: "row", alignItems: "center", gap: 14, marginBottom: 18 },
+    profileRow: { flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 18 },
     avatar: {
         width: 54,
         height: 54,
@@ -277,6 +434,7 @@ const styles = StyleSheet.create({
     avatarText: { color: "#FFFFFF", fontSize: 22, fontWeight: "900" },
     name: { fontSize: 18, fontWeight: "800", color: "#FFFFFF" },
     email: { fontSize: 12, color: "#CBD5E1", marginTop: 1 },
+    phoneText: { fontSize: 12, color: "#FDE047", fontWeight: "700", marginTop: 2 },
     roleBadge: {
         backgroundColor: "rgba(255,255,255,0.16)",
         alignSelf: "flex-start",
@@ -286,10 +444,19 @@ const styles = StyleSheet.create({
         marginTop: 6
     },
     roleText: { color: "#A7F3D0", fontSize: 11, fontWeight: "800" },
+    topBtns: { flexDirection: "row", gap: 8 },
+    settingsBtn: {
+        width: 38,
+        height: 38,
+        borderRadius: 19,
+        backgroundColor: "rgba(255,255,255,0.18)",
+        justifyContent: "center",
+        alignItems: "center"
+    },
     logoutBtn: {
-        width: 40,
-        height: 40,
-        borderRadius: 20,
+        width: 38,
+        height: 38,
+        borderRadius: 19,
         backgroundColor: "rgba(239, 68, 68, 0.85)",
         justifyContent: "center",
         alignItems: "center"
@@ -368,18 +535,44 @@ const styles = StyleSheet.create({
         justifyContent: "center",
         padding: 20
     },
-    modalCard: { backgroundColor: "#FFFFFF", borderRadius: 22, padding: 20 },
-    modalTitle: { fontSize: 20, fontWeight: "900", color: COLORS.text, marginBottom: 14 },
+    modalCard: { backgroundColor: "#FFFFFF", borderRadius: 22, padding: 20, maxHeight: "85%" },
+    modalTopRow: {
+        flexDirection: "row",
+        justifyContent: "space-between",
+        alignItems: "center",
+        marginBottom: 14
+    },
+    modalTitle: { fontSize: 20, fontWeight: "900", color: COLORS.text },
     label: { fontSize: 13, fontWeight: "700", color: COLORS.text, marginBottom: 4 },
     input: {
         backgroundColor: COLORS.background,
         borderWidth: 1,
         borderColor: COLORS.border,
         borderRadius: 12,
-        padding: 10,
+        padding: 11,
         marginBottom: 12,
-        fontSize: 14
+        fontSize: 14,
+        color: COLORS.text
     },
+    saveFullBtn: {
+        backgroundColor: COLORS.accent,
+        height: 48,
+        borderRadius: 24,
+        justifyContent: "center",
+        alignItems: "center",
+        marginTop: 6
+    },
+    resetPassBtn: {
+        flexDirection: "row",
+        backgroundColor: COLORS.successLight,
+        height: 46,
+        borderRadius: 23,
+        justifyContent: "center",
+        alignItems: "center",
+        marginTop: 10,
+        gap: 6
+    },
+    resetPassText: { color: COLORS.primary, fontWeight: "800", fontSize: 13 },
     modalBtns: { flexDirection: "row", gap: 10, marginTop: 8 },
     cancelModalBtn: {
         flex: 1,

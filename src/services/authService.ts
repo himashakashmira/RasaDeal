@@ -5,7 +5,8 @@ import {
     signOut,
     updateProfile
 } from "firebase/auth"
-import { auth } from "../config/firebase"
+import { doc, getDoc, setDoc } from "firebase/firestore"
+import { auth, db } from "../config/firebase"
 
 export const getAuthErrorMessage = (error: any) => {
     const code = error?.code || ""
@@ -40,6 +41,30 @@ export const registerUser = async (name: string, email: string, password: string
 
 export const resetUserPassword = async (email: string) => {
     await sendPasswordResetEmail(auth, email.trim())
+}
+
+export const saveUserProfile = async (name: string, phone: string) => {
+    const user = auth.currentUser
+    if (!user) return
+
+    await updateProfile(user, { displayName: name.trim() })
+    await setDoc(
+        doc(db, "users", user.uid),
+        {
+            name: name.trim(),
+            phone: phone.trim(),
+            email: user.email
+        },
+        { merge: true }
+    )
+}
+
+export const getUserProfile = async () => {
+    const user = auth.currentUser
+    if (!user) return null
+
+    const snap = await getDoc(doc(db, "users", user.uid))
+    return snap.exists() ? snap.data() : null
 }
 
 export const logoutUser = async () => {

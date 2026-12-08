@@ -14,17 +14,31 @@ import {
     ScrollView,
     useWindowDimensions
 } from "react-native"
+import * as Location from "expo-location"
 import { Ionicons } from "@expo/vector-icons"
 import { useRouter } from "expo-router"
 import Animated, { FadeInDown, FadeInUp } from "react-native-reanimated"
 import { useDealStore } from "../../store/useDealStore"
 import { useAuthStore } from "../../store/useAuthStore"
 import { saveReservation } from "../../services/dealService"
-import { COLORS, CATEGORIES } from "../../constants/theme"
 import { sendNotify, sendOrderEmail } from "../../services/notifyService"
+import { COLORS, CATEGORIES } from "../../constants/theme"
 
 const HEADER_BG =
     "https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=1000&q=80"
+
+const POPULAR_CITIES = [
+    "All Areas",
+    "Colombo",
+    "Piliyandala",
+    "Kadawatha",
+    "Maradana",
+    "Beliatta",
+    "Matara",
+    "Galle",
+    "Panadura",
+    "Kandy"
+]
 
 // get discount percent
 const getDiscount = (item: any) => {
@@ -100,6 +114,10 @@ const HomeScreen = () => {
 
     const [search, setSearch] = useState("")
     const [selectedCat, setSelectedCat] = useState("All")
+    const [selectedCity, setSelectedCity] = useState("All Areas")
+    const [showCityModal, setShowCityModal] = useState(false)
+    const [customCity, setCustomCity] = useState("")
+    const [gpsLoading, setGpsLoading] = useState(false)
     const [refreshing, setRefreshing] = useState(false)
 
     // carousel state
@@ -115,6 +133,10 @@ const HomeScreen = () => {
     useEffect(() => {
         fetchDeals()
     }, [])
+
+    // merge preset cities and cities from db
+    const dbCities = deals.map((d: any) => d.city).filter(Boolean)
+    const cityList = Array.from(new Set([...POPULAR_CITIES, ...dbCities]))
 
     // top 3 highest discount deals from db for carousel
     const featuredDeals = deals
@@ -147,6 +169,33 @@ const HomeScreen = () => {
         setPickQty(1)
         setSelectedDeal(item)
     }, [])
+
+    // detect current town via gps
+    const handleDetectCity = async () => {
+        try {
+            setGpsLoading(true)
+            const { status } = await Location.requestForegroundPermissionsAsync()
+            if (status !== "granted") {
+                Alert.alert("Permission Denied", "Location permission needed.")
+                return
+            }
+            const loc = await Location.getCurrentPositionAsync({})
+            const place = await Location.reverseGeocodeAsync({
+                latitude: loc.coords.latitude,
+                longitude: loc.coords.longitude
+            })
+            if (place.length > 0) {
+                const town = place[0].city || place[0].subregion || place[0].region || "Colombo"
+                setSelectedCity(town)
+                setShowCityModal(false)
+            }
+        } catch (err) {
+            console.error(err)
+            Alert.alert("Location Error", "Could not detect your town.")
+        } finally {
+            setGpsLoading(false)
+        }
+    }
 
     // open google maps for shop location
     const handleOpenMaps = (item: any) => {
@@ -189,14 +238,17 @@ const HomeScreen = () => {
         }
     }
 
-    // filter deals by search and category
+    // filter deals by category, city and search
     const filteredDeals = deals.filter((item: any) => {
         const matchCat = selectedCat === "All" || item.category === selectedCat
+        const matchCity =
+            selectedCity === "All Areas" ||
+            item.city?.toLowerCase().includes(selectedCity.toLowerCase())
         const matchSearch =
             item.title?.toLowerCase().includes(search.toLowerCase()) ||
             item.shopName?.toLowerCase().includes(search.toLowerCase()) ||
             item.city?.toLowerCase().includes(search.toLowerCase())
-        return matchCat && matchSearch
+        return matchCat && matchCity && matchSearch
     })
 
     const detailOffPercent = selectedDeal ? getDiscount(selectedDeal) : 50
@@ -220,24 +272,30 @@ const HomeScreen = () => {
                             />
                             <View style={styles.headerOverlay}>
                                 <View style={styles.topBar}>
-                                    <View style={styles.locWrap}>
-                                        <Ionicons name="location" size={18} color="#FFFFFF" />
-                                        <Text style={styles.locText}>Sri Lanka •</Text>
+                                    <TouchableOpacity
+                                        style={styles.locPillBtn}
+                                        onPress={() => setShowCityModal(true)}
+                                    >
+                                        <Ionicons name="location" size={16} color={COLORS.accent} />
+                                        <Text style={styles.locText}>{selectedCity}</Text>
+                                        <Ionicons name="chevron-down" size={15} color="#FFFFFF" />
+                                    </TouchableOpacity>
+
+                                    <View style={styles.rightTop}>
                                         <Text style={styles.userGreet}>
                                             Hi, {user?.displayName?.split(" ")[0] || "Saver"}
                                         </Text>
+                                        <TouchableOpacity style={styles.bellBtn} onPress={handleRefresh}>
+                                            <Ionicons name="refresh" size={18} color="#FFFFFF" />
+                                        </TouchableOpacity>
                                     </View>
-
-                                    <TouchableOpacity style={styles.bellBtn} onPress={handleRefresh}>
-                                        <Ionicons name="refresh" size={18} color="#FFFFFF" />
-                                    </TouchableOpacity>
                                 </View>
 
                                 <View style={styles.searchBar}>
                                     <Ionicons name="search" size={19} color={COLORS.textMuted} />
                                     <TextInput
                                         style={styles.searchInput}
-                                        placeholder="Search for food deals..."
+                                        placeholder="Search food, shop or town..."
                                         placeholderTextColor={COLORS.textMuted}
                                         value={search}
                                         onChangeText={setSearch}
@@ -386,8 +444,12 @@ const HomeScreen = () => {
                         )}
 
                         <View style={styles.secHeader}>
-                            <Text style={styles.secTitle}>Today&apos;s Deals ({filteredDeals.length})</Text>
-                            <TouchableOpacity onPress={() => setSelectedCat("All")}>
+                            <Text style={styles.secTitle}>
+                                {selectedCity === "All Areas"
+                                    ? `Today's Deals (${filteredDeals.length})`
+                                    : `Deals in ${selectedCity} (${filteredDeals.length})`}
+                            </Text>
+                            <TouchableOpacity onPress={() => router.push("/all-deals" as any)}>
                                 <Text style={styles.seeAll}>See All →</Text>
                             </TouchableOpacity>
                         </View>
@@ -400,18 +462,34 @@ const HomeScreen = () => {
                         </View>
                     ) : (
                         <View style={styles.emptyBox}>
-                            <Ionicons name="fast-food-outline" size={54} color={COLORS.textMuted} />
-                            <Text style={styles.emptyTitle}>No Food Deals Found</Text>
-                            <Text style={styles.emptySub}>
-                                Post a fresh surplus food deal from your shop or kitchen!
+                            <Ionicons name="location-outline" size={54} color={COLORS.textMuted} />
+                            <Text style={styles.emptyTitle}>
+                                {selectedCity === "All Areas"
+                                    ? "No Food Deals Found"
+                                    : `No Deals in ${selectedCity} Yet`}
                             </Text>
-                            <TouchableOpacity
-                                style={styles.sampleBtn}
-                                onPress={() => router.push("/add")}
-                            >
-                                <Ionicons name="add-circle-outline" size={20} color="#fff" />
-                                <Text style={styles.sampleBtnText}>Post a Food Deal</Text>
-                            </TouchableOpacity>
+                            <Text style={styles.emptySub}>
+                                {selectedCity === "All Areas"
+                                    ? "Post a fresh surplus food deal from your shop!"
+                                    : "Try checking All Areas or post a deal in this town."}
+                            </Text>
+                            {selectedCity !== "All Areas" ? (
+                                <TouchableOpacity
+                                    style={styles.sampleBtn}
+                                    onPress={() => setSelectedCity("All Areas")}
+                                >
+                                    <Ionicons name="globe-outline" size={18} color="#fff" />
+                                    <Text style={styles.sampleBtnText}>Show All Sri Lanka</Text>
+                                </TouchableOpacity>
+                            ) : (
+                                <TouchableOpacity
+                                    style={styles.sampleBtn}
+                                    onPress={() => router.push("/add")}
+                                >
+                                    <Ionicons name="add-circle-outline" size={20} color="#fff" />
+                                    <Text style={styles.sampleBtnText}>Post a Food Deal</Text>
+                                </TouchableOpacity>
+                            )}
                         </View>
                     )
                 }
@@ -421,6 +499,82 @@ const HomeScreen = () => {
                     </View>
                 )}
             />
+
+            {/* Location Filter Modal */}
+            <Modal visible={showCityModal} animationType="slide" transparent>
+                <View style={styles.cityModalBg}>
+                    <View style={styles.cityModalCard}>
+                        <View style={styles.cityModalTop}>
+                            <Text style={styles.cityModalTitle}>Select Your Area 📍</Text>
+                            <TouchableOpacity onPress={() => setShowCityModal(false)}>
+                                <Ionicons name="close" size={24} color={COLORS.text} />
+                            </TouchableOpacity>
+                        </View>
+
+                        <TouchableOpacity style={styles.gpsDetectBtn} onPress={handleDetectCity}>
+                            {gpsLoading ? (
+                                <ActivityIndicator color="#FFFFFF" size="small" />
+                            ) : (
+                                <>
+                                    <Ionicons name="locate" size={18} color="#FFFFFF" />
+                                    <Text style={styles.gpsDetectText}>Use My Current GPS Location</Text>
+                                </>
+                            )}
+                        </TouchableOpacity>
+
+                        <View style={styles.customCityRow}>
+                            <TextInput
+                                style={styles.customCityInput}
+                                placeholder="Or type town (e.g. Beliatta, Piliyandala)..."
+                                placeholderTextColor={COLORS.textMuted}
+                                value={customCity}
+                                onChangeText={setCustomCity}
+                            />
+                            <TouchableOpacity
+                                style={styles.applyCityBtn}
+                                onPress={() => {
+                                    if (!customCity.trim()) return
+                                    setSelectedCity(customCity.trim())
+                                    setCustomCity("")
+                                    setShowCityModal(false)
+                                }}
+                            >
+                                <Text style={styles.applyCityText}>Go</Text>
+                            </TouchableOpacity>
+                        </View>
+
+                        <Text style={styles.popularLabel}>Popular Cities & Towns</Text>
+                        <View style={styles.cityChipsWrap}>
+                            {cityList.map((cityName: any) => {
+                                const active =
+                                    selectedCity.toLowerCase() === cityName.toLowerCase()
+                                return (
+                                    <TouchableOpacity
+                                        key={cityName}
+                                        style={[
+                                            styles.cityChip,
+                                            active && styles.cityChipActive
+                                        ]}
+                                        onPress={() => {
+                                            setSelectedCity(cityName)
+                                            setShowCityModal(false)
+                                        }}
+                                    >
+                                        <Text
+                                            style={[
+                                                styles.cityChipText,
+                                                active && styles.cityChipTextActive
+                                            ]}
+                                        >
+                                            {cityName}
+                                        </Text>
+                                    </TouchableOpacity>
+                                )
+                            })}
+                        </View>
+                    </View>
+                </View>
+            </Modal>
 
             {/* Deal Details Modal */}
             <Modal visible={!!selectedDeal} animationType="slide" transparent>
@@ -621,11 +775,7 @@ const styles = StyleSheet.create({
         borderBottomLeftRadius: 28,
         borderBottomRightRadius: 28
     },
-    headerBgImg: {
-        position: "absolute",
-        width: "100%",
-        height: "100%"
-    },
+    headerBgImg: { position: "absolute", width: "100%", height: "100%" },
     headerOverlay: {
         backgroundColor: "rgba(15, 52, 28, 0.82)",
         paddingHorizontal: 18,
@@ -638,13 +788,22 @@ const styles = StyleSheet.create({
         alignItems: "center",
         marginBottom: 14
     },
-    locWrap: { flexDirection: "row", alignItems: "center", gap: 5 },
-    locText: { color: "#FFFFFF", fontSize: 15, fontWeight: "800" },
-    userGreet: { color: "#A7F3D0", fontSize: 14, fontWeight: "700" },
+    locPillBtn: {
+        flexDirection: "row",
+        alignItems: "center",
+        backgroundColor: "rgba(255, 255, 255, 0.16)",
+        paddingHorizontal: 12,
+        paddingVertical: 7,
+        borderRadius: 20,
+        gap: 5
+    },
+    locText: { color: "#FFFFFF", fontSize: 13, fontWeight: "800" },
+    rightTop: { flexDirection: "row", alignItems: "center", gap: 10 },
+    userGreet: { color: "#A7F3D0", fontSize: 13, fontWeight: "700" },
     bellBtn: {
-        width: 38,
-        height: 38,
-        borderRadius: 19,
+        width: 36,
+        height: 36,
+        borderRadius: 18,
         backgroundColor: "rgba(255,255,255,0.16)",
         justifyContent: "center",
         alignItems: "center"
@@ -719,10 +878,7 @@ const styles = StyleSheet.create({
         borderRadius: 3,
         backgroundColor: "rgba(255, 255, 255, 0.35)"
     },
-    dotActive: {
-        width: 18,
-        backgroundColor: COLORS.accent
-    },
+    dotActive: { width: 18, backgroundColor: COLORS.accent },
     catList: { paddingHorizontal: 18, paddingTop: 18, paddingBottom: 8, gap: 14 },
     catItem: { alignItems: "center", marginRight: 12 },
     catIconBox: {
@@ -758,7 +914,7 @@ const styles = StyleSheet.create({
         paddingTop: 10,
         paddingBottom: 12
     },
-    secTitle: { fontSize: 19, fontWeight: "900", color: COLORS.text },
+    secTitle: { fontSize: 18, fontWeight: "900", color: COLORS.text },
     seeAll: { fontSize: 13, fontWeight: "800", color: COLORS.accent },
     cardPad: { paddingHorizontal: 18 },
     card: {
@@ -834,6 +990,71 @@ const styles = StyleSheet.create({
         gap: 8
     },
     sampleBtnText: { color: "#FFFFFF", fontWeight: "800", fontSize: 14 },
+
+    // City Filter Modal Styles
+    cityModalBg: {
+        flex: 1,
+        backgroundColor: "rgba(0,0,0,0.5)",
+        justifyContent: "flex-end"
+    },
+    cityModalCard: {
+        backgroundColor: COLORS.background,
+        borderTopLeftRadius: 28,
+        borderTopRightRadius: 28,
+        padding: 22,
+        paddingBottom: 32
+    },
+    cityModalTop: {
+        flexDirection: "row",
+        justifyContent: "space-between",
+        alignItems: "center",
+        marginBottom: 16
+    },
+    cityModalTitle: { fontSize: 20, fontWeight: "900", color: COLORS.text },
+    gpsDetectBtn: {
+        flexDirection: "row",
+        backgroundColor: COLORS.primary,
+        paddingVertical: 13,
+        borderRadius: 16,
+        justifyContent: "center",
+        alignItems: "center",
+        gap: 8,
+        marginBottom: 14
+    },
+    gpsDetectText: { color: "#FFFFFF", fontWeight: "800", fontSize: 14 },
+    customCityRow: { flexDirection: "row", gap: 8, marginBottom: 18 },
+    customCityInput: {
+        flex: 1,
+        backgroundColor: "#FFFFFF",
+        borderWidth: 1,
+        borderColor: COLORS.border,
+        borderRadius: 14,
+        paddingHorizontal: 14,
+        height: 46,
+        fontSize: 14,
+        color: COLORS.text
+    },
+    applyCityBtn: {
+        backgroundColor: COLORS.accent,
+        paddingHorizontal: 18,
+        borderRadius: 14,
+        justifyContent: "center",
+        alignItems: "center"
+    },
+    applyCityText: { color: "#FFFFFF", fontWeight: "800", fontSize: 14 },
+    popularLabel: { fontSize: 13, fontWeight: "800", color: COLORS.textMuted, marginBottom: 10 },
+    cityChipsWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+    cityChip: {
+        backgroundColor: "#FFFFFF",
+        borderWidth: 1,
+        borderColor: COLORS.border,
+        paddingHorizontal: 14,
+        paddingVertical: 8,
+        borderRadius: 20
+    },
+    cityChipActive: { backgroundColor: COLORS.accent, borderColor: COLORS.accent },
+    cityChipText: { fontSize: 13, fontWeight: "700", color: COLORS.text },
+    cityChipTextActive: { color: "#FFFFFF" },
 
     // Detail Modal Styles
     modalWrap: { flex: 1, backgroundColor: COLORS.background },
