@@ -164,6 +164,12 @@ const LoginScreen = () => {
                         <Text style={styles.modalSub}>
                             Enter your account email and we will send you a password reset link.
                         </Text>
+                        {error && (
+                            <View style={styles.errorBox}>
+                                <Ionicons name="alert-circle" size={18} color={COLORS.danger} />
+                                <Text style={styles.errorText}>{error}</Text>
+                            </View>
+                        )}
 
                         <View style={styles.inputBox}>
                             <Ionicons name="mail-outline" size={20} color={COLORS.textMuted} />
