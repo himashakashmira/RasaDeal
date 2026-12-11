@@ -220,7 +220,8 @@ const HomeScreen = () => {
         }
         try {
             setReserving(true)
-            const code = await saveReservation(item, pickQty)
+            const customerName = profile?.name || user?.displayName || "Customer"
+            const code = await saveReservation(item, pickQty, customerName)
             setReserving(false)
             setSelectedDeal(null)
 
@@ -249,6 +250,18 @@ const HomeScreen = () => {
                 item.pickupTime,
                 code
             )
+
+            if (item.shopEmail && item.shopEmail !== user?.email) {
+                sendOrderEmail(
+                    item.shopEmail,
+                    `Shop Partner (Order from ${customerName})`,
+                    item.title,
+                    item.shopName,
+                    item.discountPrice * pickQty,
+                    item.pickupTime,
+                    code
+                )
+            }
         } catch (err) {
             console.error(err)
             setReserving(false)

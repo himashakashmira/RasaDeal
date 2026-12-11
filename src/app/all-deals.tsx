@@ -20,6 +20,7 @@ import { useAuthStore } from "../store/useAuthStore"
 import { saveReservation } from "../services/dealService"
 import { sendNotify, sendOrderEmail } from "../services/notifyService"
 import { COLORS, CATEGORIES } from "../constants/theme"
+import profile from "./(dashboard)/profile"
 
 // get discount percent
 const getDiscount = (item: any) => {
@@ -58,7 +59,8 @@ const AllDealsScreen = () => {
         }
         try {
             setReserving(true)
-            const code = await saveReservation(item, pickQty)
+            const customerName = profile?.name || user?.displayName || "Customer"
+            const code = await saveReservation(item, pickQty, customerName)
             await fetchDeals()
             await fetchReservations()
             setSelectedDeal(null)
@@ -76,6 +78,18 @@ const AllDealsScreen = () => {
                 item.pickupTime,
                 code
             )
+
+            if (item.shopEmail && item.shopEmail !== user?.email) {
+                sendOrderEmail(
+                    item.shopEmail,
+                    `Shop Partner (Order from ${customerName})`,
+                    item.title,
+                    item.shopName,
+                    item.discountPrice * pickQty,
+                    item.pickupTime,
+                    code
+                )
+            }
 
             Alert.alert("Reserved! 🎉", `Pickup Code: ${code}\nCheck Orders tab for your ticket.`)
         } catch (err) {
