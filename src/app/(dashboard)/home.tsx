@@ -23,6 +23,7 @@ import { useAuthStore } from "../../store/useAuthStore"
 import { saveReservation } from "../../services/dealService"
 import { sendNotify, sendOrderEmail } from "../../services/notifyService"
 import { COLORS, CATEGORIES } from "../../constants/theme"
+import profile from "./profile"
 
 const HEADER_BG =
     "https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=1000&q=80"
@@ -217,6 +218,22 @@ const HomeScreen = () => {
         try {
             setReserving(true)
             const code = await saveReservation(item, pickQty)
+            setReserving(false)
+            setSelectedDeal(null)
+            setSuccessCode(code)
+
+            fetchDeals()
+            fetchReservations()
+            sendNotify("Order Reserved! 🎟️", `${item.title} (${pickQty}x) • Code: ${code}`)
+            sendOrderEmail(
+                user?.email || "",
+                profile?.name || user?.displayName || "Food Saver",
+                item.title,
+                item.shopName,
+                item.discountPrice * pickQty,
+                item.pickupTime,
+                code
+            )
             await fetchDeals()
             await fetchReservations()
             setSelectedDeal(null)

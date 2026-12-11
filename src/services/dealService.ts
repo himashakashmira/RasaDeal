@@ -201,3 +201,20 @@ export const deleteReservation = async (item: any) => {
         }
     }
 }
+
+export const updateMyShopDeals = async (shopName: string, city: string, phone: string) => {
+    const user = auth.currentUser
+    if (!user) return
+
+    const q = query(dealCol, where("userId", "==", user.uid))
+    const snapshot = await getDocs(q)
+
+    const jobs = snapshot.docs.map((d) =>
+        updateDoc(doc(db, "deals", d.id), {
+            shopName,
+            city,
+            phone
+        })
+    )
+    await Promise.all(jobs)
+}

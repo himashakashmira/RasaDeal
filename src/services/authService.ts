@@ -36,6 +36,11 @@ export const loginUser = async (email: string, password: string) => {
 export const registerUser = async (name: string, email: string, password: string) => {
     const credential = await createUserWithEmailAndPassword(auth, email.trim(), password)
     await updateProfile(credential.user, { displayName: name.trim() })
+    await setDoc(doc(db, "users", credential.user.uid), {
+        name: name.trim(),
+        phone: "",
+        email: email.trim()
+    })
     return credential.user
 }
 

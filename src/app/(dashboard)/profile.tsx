@@ -16,18 +16,15 @@ import { Ionicons } from "@expo/vector-icons"
 import { useRouter } from "expo-router"
 import { useAuthStore } from "../../store/useAuthStore"
 import { useDealStore } from "../../store/useDealStore"
-import { deleteDeal, updateDeal, saveShop } from "../../services/dealService"
-import { getUserProfile, saveUserProfile } from "../../services/authService"
-import { auth } from "../../config/firebase"
-import { COLORS } from "../../constants/theme"
+import { deleteDeal, updateDeal, saveShop, updateMyShopDeals } from "../../services/dealService"
+import { saveUserProfile } from "../../services/authService"
 import { sendNotify } from "../../services/notifyService"
+import { COLORS } from "../../constants/theme"
 
 const ProfileScreen = () => {
     const router = useRouter()
-    const { user, setUser, resetPassword, logout } = useAuthStore()
+    const { user, profile, setProfile, fetchProfile, resetPassword, logout } = useAuthStore()
     const { deals, reservations, myShop, fetchDeals, fetchMyShop } = useDealStore()
-
-    const [userPhone, setUserPhone] = useState("")
 
     // settings modal states
     const [showSettings, setShowSettings] = useState(false)
@@ -47,19 +44,15 @@ const ProfileScreen = () => {
 
     useEffect(() => {
         fetchMyShop()
-        loadUserData()
+        fetchProfile()
     }, [user?.uid])
 
-    const loadUserData = async () => {
-        const profile = await getUserProfile()
-        if (profile?.phone) {
-            setUserPhone(profile.phone)
-        }
-    }
+    const displayName = profile?.name || user?.displayName || "Food Saver"
+    const displayPhone = profile?.phone || myShop?.phone || ""
 
     const openSettings = () => {
-        setSetName(user?.displayName || "")
-        setSetPhone(userPhone || myShop?.phone || "")
+        setSetName(displayName)
+        setSetPhone(displayPhone)
         setSetShopName(myShop?.shopName || "")
         setSetShopCity(myShop?.city || "")
         setShowSettings(true)
@@ -74,28 +67,23 @@ const ProfileScreen = () => {
         try {
             setSavingProfile(true)
             await saveUserProfile(setName, setPhone)
+            setProfile({ name: setName.trim(), phone: setPhone.trim() })
 
             if (myShop && setShopName.trim() && setShopCity.trim()) {
-                await saveShop(
-                    setShopName.trim(),
-                    myShop.shopType,
-                    setShopCity.trim(),
-                    setPhone.trim() || myShop.phone
-                )
-                await fetchMyShop()
+                const newPhone = setPhone.trim() || myShop.phone
+                await saveShop(setShopName.trim(), myShop.shopType, setShopCity.trim(), newPhone)
+                await updateMyShopDeals(setShopName.trim(), setShopCity.trim(), newPhone)
+                fetchMyShop()
+                fetchDeals()
             }
 
-            if (auth.currentUser) {
-                setUser({ ...auth.currentUser })
-            }
-            setUserPhone(setPhone.trim())
+            setSavingProfile(false)
             setShowSettings(false)
             Alert.alert("Saved 🎉", "Your profile details have been updated!")
         } catch (err) {
             console.error(err)
-            Alert.alert("Error", "Could not update profile.")
-        } finally {
             setSavingProfile(false)
+            Alert.alert("Error", "Could not update profile.")
         }
     }
 
@@ -155,11 +143,8 @@ const ProfileScreen = () => {
                 onPress: async () => {
                     try {
                         await deleteDeal(item.id)
-                        await fetchDeals()
-                        await sendNotify(
-                            "Deal Deleted 🗑️",
-                            `${item.title} was removed from RasaDeal.`
-                        )
+                        fetchDeals()
+                        sendNotify("Deal Deleted 🗑️", `${item.title} was removed from RasaDeal.`)
                         Alert.alert("Deleted", "Your food deal has been deleted.")
                     } catch (err) {
                         console.error(err)
@@ -175,13 +160,13 @@ const ProfileScreen = () => {
                 <View style={styles.profileRow}>
                     <View style={styles.avatar}>
                         <Text style={styles.avatarText}>
-                            {(user?.displayName || "U")[0].toUpperCase()}
+                            {displayName[0].toUpperCase()}
                         </Text>
                     </View>
                     <View style={{ flex: 1 }}>
-                        <Text style={styles.name}>{user?.displayName || "Food Saver"}</Text>
+                        <Text style={styles.name}>{displayName}</Text>
                         <Text style={styles.email}>{user?.email}</Text>
-                        {userPhone ? <Text style={styles.phoneText}>📞 {userPhone}</Text> : null}
+                        {displayPhone ? <Text style={styles.phoneText}>📞 {displayPhone}</Text> : null}
                         <View style={styles.roleBadge}>
                             <Text style={styles.roleText}>
                                 {myShop ? `Shop Partner • ${myShop.shopName}` : "Food Saver"}

@@ -92,12 +92,12 @@ const AddDealScreen = () => {
             setRegLoading(true)
             await saveShop(shopName.trim(), shopType, city.trim(), phone.trim())
             await fetchMyShop()
+            setRegLoading(false)
             Alert.alert("Shop Registered 🎉", "Now you can post surplus food deals!")
         } catch (err) {
             console.error(err)
-            Alert.alert("Error", "Could not register shop.")
-        } finally {
             setRegLoading(false)
+            Alert.alert("Error", "Could not register shop.")
         }
     }
 
@@ -107,7 +107,7 @@ const AddDealScreen = () => {
             const result = await ImagePicker.launchCameraAsync({
                 allowsEditing: true,
                 aspect: [4, 3],
-                quality: 0.3,
+                quality: 0.2,
                 base64: true
             })
             if (!result.canceled) {
@@ -125,7 +125,7 @@ const AddDealScreen = () => {
             const result = await ImagePicker.launchImageLibraryAsync({
                 allowsEditing: true,
                 aspect: [4, 3],
-                quality: 0.3,
+                quality: 0.2,
                 base64: true
             })
             if (!result.canceled) {
@@ -145,7 +145,6 @@ const AddDealScreen = () => {
 
         try {
             setSaving(true)
-            // calc expiry time in milliseconds
             const expiresAt = Date.now() + validHours * 60 * 60 * 1000
 
             await saveDeal(
@@ -162,20 +161,21 @@ const AddDealScreen = () => {
                 imageUri || DEFAULT_IMG,
                 expiresAt
             )
-            await fetchDeals()
-            await sendNotify("Deal Published! 🥐", `${title.trim()} is now live on RasaDeal.`)
+
+            setSaving(false)
             Alert.alert("Success 🎉", "Your food deal is now live!")
             setTitle("")
             setDescription("")
             setOriginalPrice("")
             setDiscountPrice("")
             setImageUri("")
+            fetchDeals()
+            sendNotify("Deal Published! 🥐", `${title.trim()} is now live on RasaDeal.`)
             router.push("/home")
         } catch (err) {
             console.error(err)
-            Alert.alert("Error", "Could not save deal.")
-        } finally {
             setSaving(false)
+            Alert.alert("Error", "Could not save deal.")
         }
     }
 
