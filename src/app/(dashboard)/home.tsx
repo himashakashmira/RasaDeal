@@ -23,7 +23,6 @@ import { useAuthStore } from "../../store/useAuthStore"
 import { saveReservation } from "../../services/dealService"
 import { sendNotify, sendOrderEmail } from "../../services/notifyService"
 import { COLORS, CATEGORIES } from "../../constants/theme"
-import profile from "./profile"
 
 const HEADER_BG =
     "https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=1000&q=80"
@@ -41,11 +40,13 @@ const POPULAR_CITIES = [
     "Kandy"
 ]
 
+// check if deal is expired
 const isExpired = (item: any) => {
     if (!item.expiresAt) return false
     return Date.now() > item.expiresAt
 }
 
+// get discount percent
 const getDiscount = (item: any) => {
     if (!item.originalPrice || item.originalPrice <= 0) return 50
     return Math.round(((item.originalPrice - item.discountPrice) / item.originalPrice) * 100)
@@ -114,7 +115,7 @@ const HomeScreen = () => {
     const { width } = useWindowDimensions()
     const slideWidth = width - 36
 
-    const { user } = useAuthStore()
+    const { user, profile, fetchProfile } = useAuthStore()
     const { deals, loading, error, fetchDeals, fetchReservations } = useDealStore()
 
     const [search, setSearch] = useState("")
@@ -137,14 +138,17 @@ const HomeScreen = () => {
 
     useEffect(() => {
         fetchDeals()
-    }, [])
+        fetchProfile()
+    }, [user?.uid])
 
-    // merge preset cities and cities from db
-    const dbCities = deals.map((d: any) => d.city).filter(Boolean)
-    const cityList = Array.from(new Set([...POPULAR_CITIES, ...dbCities]))
-
+    // hide expired deals
     const activeDeals = deals.filter((item: any) => !isExpired(item))
 
+    // merge preset cities and cities from active deals
+    const dbCities = activeDeals.map((d: any) => d.city).filter(Boolean)
+    const cityList = Array.from(new Set([...POPULAR_CITIES, ...dbCities]))
+
+    // top 3 highest discount deals for auto-scroll carousel
     const featuredDeals = activeDeals
         .filter((d: any) => d.quantity > 0)
         .sort((a: any, b: any) => getDiscount(b) - getDiscount(a))
@@ -164,7 +168,6 @@ const HomeScreen = () => {
         return () => clearInterval(autoTimer)
     }, [featuredDeals.length])
 
-    // pull to refresh handler
     const handleRefresh = useCallback(async () => {
         setRefreshing(true)
         await fetchDeals()
@@ -203,13 +206,12 @@ const HomeScreen = () => {
         }
     }
 
-    // open google maps for shop location
     const handleOpenMaps = (item: any) => {
         const query = encodeURIComponent(`${item.shopName} ${item.city} Sri Lanka`)
         Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${query}`)
     }
 
-    // reserve food pack
+    // reserve food pack fast
     const handleReserve = async (item: any) => {
         if (item.quantity <= 0) {
             Alert.alert("Sold Out", "Sorry, this deal is sold out.")
@@ -224,7 +226,10 @@ const HomeScreen = () => {
 
             fetchDeals()
             fetchReservations()
-            sendNotify("Order Reserved! 🎟️", `${item.title} (${pickQty}x) • Code: ${code}`)
+            sendNotify(
+                "Order Reserved! 🎟️",
+                `${item.title} (${pickQty}x) • Code: ${code}`
+            )
             sendOrderEmail(
                 user?.email || "",
                 profile?.name || user?.displayName || "Food Saver",
@@ -234,33 +239,14 @@ const HomeScreen = () => {
                 item.pickupTime,
                 code
             )
-            await fetchDeals()
-            await fetchReservations()
-            setSelectedDeal(null)
-            setSuccessCode(code)
-
-            await sendNotify(
-                "Order Reserved! 🎟️",
-                `${item.title} (${pickQty}x) • Code: ${code}`
-            )
-            await sendOrderEmail(
-                user?.email || "",
-                user?.displayName || "Food Saver",
-                item.title,
-                item.shopName,
-                item.discountPrice * pickQty,
-                item.pickupTime,
-                code
-            )
         } catch (err) {
             console.error(err)
-            Alert.alert("Error", "Could not reserve deal.")
-        } finally {
             setReserving(false)
+            Alert.alert("Error", "Could not reserve deal.")
         }
     }
 
-    // filter deals by category, city and search
+    // filter active deals by category, city and search
     const filteredDeals = activeDeals.filter((item: any) => {
         const matchCat = selectedCat === "All" || item.category === selectedCat
         const matchCity =
@@ -274,6 +260,7 @@ const HomeScreen = () => {
     })
 
     const detailOffPercent = selectedDeal ? getDiscount(selectedDeal) : 50
+    const firstName = (profile?.name || user?.displayName || "Saver").split(" ")[0]
 
     return (
         <View style={styles.container}>
@@ -304,9 +291,7 @@ const HomeScreen = () => {
                                     </TouchableOpacity>
 
                                     <View style={styles.rightTop}>
-                                        <Text style={styles.userGreet}>
-                                            Hi, {user?.displayName?.split(" ")[0] || "Saver"}
-                                        </Text>
+                                        <Text style={styles.userGreet}>Hi, {firstName}</Text>
                                         <TouchableOpacity style={styles.bellBtn} onPress={handleRefresh}>
                                             <Ionicons name="refresh" size={18} color="#FFFFFF" />
                                         </TouchableOpacity>
@@ -487,7 +472,7 @@ const HomeScreen = () => {
                             <Ionicons name="location-outline" size={54} color={COLORS.textMuted} />
                             <Text style={styles.emptyTitle}>
                                 {selectedCity === "All Areas"
-                                    ? "No Food Deals Found"
+                                    ? "No Active Deals Found"
                                     : `No Deals in ${selectedCity} Yet`}
                             </Text>
                             <Text style={styles.emptySub}>
