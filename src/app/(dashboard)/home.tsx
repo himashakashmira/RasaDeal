@@ -22,6 +22,7 @@ import { useDealStore } from "../../store/useDealStore"
 import { useAuthStore } from "../../store/useAuthStore"
 import { saveReservation } from "../../services/dealService"
 import { sendNotify, sendOrderEmail } from "../../services/notifyService"
+import QrTicketModal from "../../components/QrTicketModal"
 import { COLORS, CATEGORIES } from "../../constants/theme"
 
 const HEADER_BG =
@@ -134,7 +135,7 @@ const HomeScreen = () => {
     const [selectedDeal, setSelectedDeal] = useState<any>(null)
     const [pickQty, setPickQty] = useState(1)
     const [reserving, setReserving] = useState(false)
-    const [successCode, setSuccessCode] = useState("")
+    const [successTicket, setSuccessTicket] = useState<any>(null)
 
     useEffect(() => {
         fetchDeals()
@@ -222,7 +223,16 @@ const HomeScreen = () => {
             const code = await saveReservation(item, pickQty)
             setReserving(false)
             setSelectedDeal(null)
-            setSuccessCode(code)
+
+            setSuccessTicket({
+                pickupCode: code,
+                title: item.title,
+                shopName: item.shopName,
+                discountPrice: item.discountPrice * pickQty,
+                quantity: pickQty,
+                pickupTime: item.pickupTime,
+                expiresAt: item.expiresAt
+            })
 
             fetchDeals()
             fetchReservations()
@@ -731,43 +741,16 @@ const HomeScreen = () => {
                 </View>
             </Modal>
 
-            {/* Reservation Success Ticket Modal */}
-            <Modal visible={!!successCode} animationType="fade" transparent>
-                <View style={styles.successOverlay}>
-                    <View style={styles.successCard}>
-                        <View style={styles.checkCircle}>
-                            <Ionicons name="checkmark" size={42} color="#FFFFFF" />
-                        </View>
-
-                        <Text style={styles.successTitle}>Reservation{"\n"}Successful!</Text>
-                        <Text style={styles.successSub}>
-                            Your reservation has been confirmed.{"\n"}Show this code at the shop.
-                        </Text>
-
-                        <View style={styles.qrTicketBox}>
-                            <Text style={styles.ticketCodeText}>{successCode}</Text>
-                            <Ionicons name="qr-code-outline" size={115} color={COLORS.text} />
-                        </View>
-
-                        <TouchableOpacity
-                            style={styles.viewOrdersBtn}
-                            onPress={() => {
-                                setSuccessCode("")
-                                router.push("/orders")
-                            }}
-                        >
-                            <Text style={styles.viewOrdersText}>View My Reservations</Text>
-                        </TouchableOpacity>
-
-                        <TouchableOpacity
-                            style={styles.backHomeBtn}
-                            onPress={() => setSuccessCode("")}
-                        >
-                            <Text style={styles.backHomeText}>Back to Home</Text>
-                        </TouchableOpacity>
-                    </View>
-                </View>
-            </Modal>
+            <QrTicketModal
+                visible={!!successTicket}
+                ticket={successTicket}
+                showOrdersBtn={true}
+                onViewOrders={() => {
+                    setSuccessTicket(null)
+                    router.push("/orders")
+                }}
+                onClose={() => setSuccessTicket(null)}
+            />
         </View>
     )
 }
@@ -1206,84 +1189,7 @@ const styles = StyleSheet.create({
         shadowRadius: 8,
         elevation: 4
     },
-    reserveNowText: { color: "#FFFFFF", fontSize: 17, fontWeight: "900" },
-
-    // Success Ticket Modal Styles
-    successOverlay: {
-        flex: 1,
-        backgroundColor: "rgba(15, 23, 42, 0.65)",
-        justifyContent: "center",
-        padding: 24
-    },
-    successCard: {
-        backgroundColor: COLORS.background,
-        borderRadius: 30,
-        padding: 26,
-        alignItems: "center"
-    },
-    checkCircle: {
-        width: 76,
-        height: 76,
-        borderRadius: 38,
-        backgroundColor: "#22C55E",
-        justifyContent: "center",
-        alignItems: "center",
-        marginBottom: 16
-    },
-    successTitle: {
-        fontSize: 26,
-        fontWeight: "900",
-        color: COLORS.text,
-        textAlign: "center",
-        lineHeight: 32
-    },
-    successSub: {
-        fontSize: 13,
-        color: COLORS.textMuted,
-        textAlign: "center",
-        marginTop: 8,
-        lineHeight: 19,
-        marginBottom: 20
-    },
-    qrTicketBox: {
-        width: "100%",
-        backgroundColor: "#FFFFFF",
-        borderRadius: 20,
-        borderWidth: 1.5,
-        borderStyle: "dashed",
-        borderColor: COLORS.border,
-        paddingVertical: 20,
-        alignItems: "center",
-        marginBottom: 22
-    },
-    ticketCodeText: {
-        fontSize: 24,
-        fontWeight: "900",
-        color: COLORS.text,
-        letterSpacing: 1.5,
-        marginBottom: 12
-    },
-    viewOrdersBtn: {
-        width: "100%",
-        backgroundColor: "#16A34A",
-        height: 52,
-        borderRadius: 26,
-        justifyContent: "center",
-        alignItems: "center",
-        marginBottom: 12
-    },
-    viewOrdersText: { color: "#FFFFFF", fontSize: 15, fontWeight: "800" },
-    backHomeBtn: {
-        width: "100%",
-        backgroundColor: "#FFFFFF",
-        height: 50,
-        borderRadius: 25,
-        borderWidth: 1,
-        borderColor: COLORS.border,
-        justifyContent: "center",
-        alignItems: "center"
-    },
-    backHomeText: { color: COLORS.text, fontSize: 15, fontWeight: "800" }
+    reserveNowText: { color: "#FFFFFF", fontSize: 17, fontWeight: "900" }
 })
 
 export default HomeScreen

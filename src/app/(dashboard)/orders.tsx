@@ -13,12 +13,14 @@ import { Ionicons } from "@expo/vector-icons"
 import Animated, { FadeInUp } from "react-native-reanimated"
 import { useDealStore } from "../../store/useDealStore"
 import { deleteReservation } from "../../services/dealService"
-import { COLORS } from "../../constants/theme"
 import { sendNotify } from "../../services/notifyService"
+import QrTicketModal from "../../components/QrTicketModal"
+import { COLORS } from "../../constants/theme"
 
 const OrdersScreen = () => {
     const { reservations, loading, fetchReservations, fetchDeals } = useDealStore()
     const [refreshing, setRefreshing] = useState(false)
+    const [selectedOrder, setSelectedOrder] = useState<any>(null)
 
     useEffect(() => {
         fetchReservations()
@@ -30,7 +32,7 @@ const OrdersScreen = () => {
         setRefreshing(false)
     }
 
-    const handleCancel = (id: string) => {
+    const handleCancel = (item: any) => {
         Alert.alert("Cancel Reservation", "Do you want to cancel this pickup?", [
             { text: "No", style: "cancel" },
             {
@@ -38,8 +40,14 @@ const OrdersScreen = () => {
                 style: "destructive",
                 onPress: async () => {
                     try {
-                        await deleteReservation(id)
-                        fetchReservations()
+                        await deleteReservation(item)
+                        await fetchReservations()
+                        await fetchDeals()
+                        await sendNotify(
+                            "Reservation Cancelled ❌",
+                            `${item.title} pickup was cancelled.`
+                        )
+                        Alert.alert("Cancelled", "Reservation cancelled and packs restored.")
                     } catch (err) {
                         console.error(err)
                     }
@@ -52,7 +60,7 @@ const OrdersScreen = () => {
         <View style={styles.container}>
             <View style={styles.header}>
                 <Text style={styles.title}>My Reservations 🎟️</Text>
-                <Text style={styles.sub}>Show your pickup code at the shop counter</Text>
+                <Text style={styles.sub}>Tap any order to view your scannable QR ticket</Text>
             </View>
 
             {loading && reservations.length === 0 ? (
@@ -79,68 +87,78 @@ const OrdersScreen = () => {
                         const expired = item.expiresAt && Date.now() > item.expiresAt
 
                         return (
-                            <Animated.View
-                                entering={FadeInUp.duration(400).delay(index * 70)}
-                                style={styles.card}
-                            >
-                                <View style={styles.topRow}>
-                                    <Image source={{ uri: item.imageUrl }} style={styles.img} />
-                                    <View style={styles.info}>
-                                        <View style={styles.shopStatusRow}>
-                                            <Text style={styles.shop}>{item.shopName}</Text>
-                                            <View
-                                                style={[
-                                                    styles.statusBadge,
-                                                    expired ? styles.expiredBg : styles.activeBg
-                                                ]}
-                                            >
-                                                <Text
+                            <Animated.View entering={FadeInUp.duration(400).delay(index * 70)}>
+                                <TouchableOpacity
+                                    style={styles.card}
+                                    activeOpacity={0.9}
+                                    onPress={() => setSelectedOrder(item)}
+                                >
+                                    <View style={styles.topRow}>
+                                        <Image source={{ uri: item.imageUrl }} style={styles.img} />
+                                        <View style={styles.info}>
+                                            <View style={styles.shopStatusRow}>
+                                                <Text style={styles.shop}>{item.shopName}</Text>
+                                                <View
                                                     style={[
-                                                        styles.statusText,
-                                                        expired
-                                                            ? styles.expiredText
-                                                            : styles.activeText
+                                                        styles.statusBadge,
+                                                        expired ? styles.expiredBg : styles.activeBg
                                                     ]}
                                                 >
-                                                    {expired ? "EXPIRED" : "ACTIVE"}
-                                                </Text>
+                                                    <Text
+                                                        style={[
+                                                            styles.statusText,
+                                                            expired
+                                                                ? styles.expiredText
+                                                                : styles.activeText
+                                                        ]}
+                                                    >
+                                                        {expired ? "EXPIRED" : "ACTIVE"}
+                                                    </Text>
+                                                </View>
+                                            </View>
+
+                                            <Text style={styles.dealTitle} numberOfLines={1}>
+                                                {item.title}
+                                            </Text>
+                                            <Text style={styles.time}>
+                                                {item.quantity || 1} pack • {item.pickupTime}
+                                            </Text>
+                                            <Text style={styles.price}>
+                                                Pay at Shop: Rs. {item.discountPrice}
+                                            </Text>
+                                        </View>
+                                    </View>
+
+                                    <View style={styles.ticketRow}>
+                                        <View style={styles.codeBox}>
+                                            <Ionicons name="qr-code" size={20} color={COLORS.primary} />
+                                            <View>
+                                                <Text style={styles.codeLabel}>TAP TO VIEW QR</Text>
+                                                <Text style={styles.codeValue}>{item.pickupCode}</Text>
                                             </View>
                                         </View>
 
-                                        <Text style={styles.dealTitle} numberOfLines={1}>
-                                            {item.title}
-                                        </Text>
-                                        <Text style={styles.time}>
-                                            {item.quantity || 1} pack • {item.pickupTime}
-                                        </Text>
-                                        <Text style={styles.price}>
-                                            Pay at Shop: Rs. {item.discountPrice}
-                                        </Text>
+                                        <TouchableOpacity
+                                            style={styles.cancelBtn}
+                                            onPress={() => handleCancel(item)}
+                                        >
+                                            <Ionicons name="trash-outline" size={16} color={COLORS.danger} />
+                                            <Text style={styles.cancelText}>Cancel</Text>
+                                        </TouchableOpacity>
                                     </View>
-                                </View>
-
-                                <View style={styles.ticketRow}>
-                                    <View style={styles.codeBox}>
-                                        <Ionicons name="qr-code-outline" size={20} color={COLORS.primary} />
-                                        <View>
-                                            <Text style={styles.codeLabel}>PICKUP CODE</Text>
-                                            <Text style={styles.codeValue}>{item.pickupCode}</Text>
-                                        </View>
-                                    </View>
-
-                                    <TouchableOpacity
-                                        style={styles.cancelBtn}
-                                        onPress={() => handleCancel(item)}
-                                    >
-                                        <Ionicons name="trash-outline" size={16} color={COLORS.danger} />
-                                        <Text style={styles.cancelText}>Cancel</Text>
-                                    </TouchableOpacity>
-                                </View>
+                                </TouchableOpacity>
                             </Animated.View>
                         )
                     }}
                 />
             )}
+
+            <QrTicketModal
+                visible={!!selectedOrder}
+                ticket={selectedOrder}
+                showOrdersBtn={false}
+                onClose={() => setSelectedOrder(null)}
+            />
         </View>
     )
 }
