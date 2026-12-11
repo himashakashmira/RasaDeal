@@ -252,15 +252,17 @@ const HomeScreen = () => {
             )
 
             if (item.shopEmail && item.shopEmail !== user?.email) {
-                sendOrderEmail(
-                    item.shopEmail,
-                    `Shop Partner (Order from ${customerName})`,
-                    item.title,
-                    item.shopName,
-                    item.discountPrice * pickQty,
-                    item.pickupTime,
-                    code
-                )
+                setTimeout(() => {
+                    sendOrderEmail(
+                        item.shopEmail,
+                        `Shop Partner (Order from ${customerName})`,
+                        item.title,
+                        item.shopName,
+                        item.discountPrice * pickQty,
+                        item.pickupTime,
+                        code
+                    )
+                }, 1500)
             }
         } catch (err) {
             console.error(err)
