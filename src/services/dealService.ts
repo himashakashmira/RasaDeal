@@ -64,6 +64,7 @@ export const saveDeal = async (
 
     await addDoc(dealCol, {
         userId: user?.uid,
+        shopEmail: user?.email || "",
         title,
         shopName,
         description,
@@ -88,6 +89,7 @@ export const getAllDeals = async () => {
         return {
             id,
             userId: data.userId,
+            shopEmail: data.shopEmail || "",
             title: data.title,
             shopName: data.shopName,
             description: data.description,
@@ -123,17 +125,37 @@ export const updateDeal = async (
     })
 }
 
+export const updateMyShopDeals = async (shopName: string, city: string, phone: string) => {
+    const user = auth.currentUser
+    if (!user) return
+
+    const q = query(dealCol, where("userId", "==", user.uid))
+    const snapshot = await getDocs(q)
+
+    const jobs = snapshot.docs.map((d) =>
+        updateDoc(doc(db, "deals", d.id), {
+            shopName,
+            city,
+            phone
+        })
+    )
+    await Promise.all(jobs)
+}
+
 export const deleteDeal = async (id: string) => {
     const docRef = doc(db, "deals", id)
     await deleteDoc(docRef)
 }
 
-export const saveReservation = async (deal: any, qty: number = 1) => {
+export const saveReservation = async (deal: any, qty: number = 1, customerName: string = "") => {
     const user = auth.currentUser
     const code = "RD-" + Math.floor(1000 + Math.random() * 9000)
 
     await addDoc(reserveCol, {
         userId: user?.uid,
+        shopOwnerId: deal.userId || "",
+        customerName: customerName || user?.displayName || "Customer",
+        customerEmail: user?.email || "",
         dealId: deal.id,
         title: deal.title,
         shopName: deal.shopName,
@@ -147,6 +169,7 @@ export const saveReservation = async (deal: any, qty: number = 1) => {
         createAt: new Date().toISOString()
     })
 
+    // reduce qty in db for both customer and shop
     if (deal.quantity > 0) {
         const docRef = doc(db, "deals", deal.id)
         const newQty = Math.max(0, deal.quantity - qty)
@@ -179,6 +202,36 @@ export const getMyReservations = async () => {
             city: data.city,
             imageUrl: data.imageUrl,
             pickupCode: data.pickupCode,
+            customerName: data.customerName || "Customer",
+            expiresAt: data.expiresAt || null,
+            createAt: data.createAt
+        }
+    })
+}
+
+export const getShopOrders = async () => {
+    const user = auth.currentUser
+    if (!user) return []
+
+    const q = query(reserveCol, where("shopOwnerId", "==", user.uid))
+    const snapshot = await getDocs(q)
+
+    return snapshot.docs.map((d) => {
+        const id = d.id
+        const data = d.data()
+        return {
+            id,
+            dealId: data.dealId,
+            title: data.title,
+            shopName: data.shopName,
+            discountPrice: data.discountPrice,
+            quantity: data.quantity || 1,
+            pickupTime: data.pickupTime,
+            city: data.city,
+            imageUrl: data.imageUrl,
+            pickupCode: data.pickupCode,
+            customerName: data.customerName || "Customer",
+            customerEmail: data.customerEmail || "",
             expiresAt: data.expiresAt || null,
             createAt: data.createAt
         }
@@ -189,6 +242,7 @@ export const deleteReservation = async (item: any) => {
     const docRef = doc(db, "reservations", item.id)
     await deleteDoc(docRef)
 
+    // restore packs back to the deal
     if (item.dealId) {
         const dealRef = doc(db, "deals", item.dealId)
         const snap = await getDoc(dealRef)
@@ -200,21 +254,4 @@ export const deleteReservation = async (item: any) => {
             })
         }
     }
-}
-
-export const updateMyShopDeals = async (shopName: string, city: string, phone: string) => {
-    const user = auth.currentUser
-    if (!user) return
-
-    const q = query(dealCol, where("userId", "==", user.uid))
-    const snapshot = await getDocs(q)
-
-    const jobs = snapshot.docs.map((d) =>
-        updateDoc(doc(db, "deals", d.id), {
-            shopName,
-            city,
-            phone
-        })
-    )
-    await Promise.all(jobs)
 }

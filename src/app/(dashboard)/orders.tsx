@@ -12,23 +12,36 @@ import {
 import { Ionicons } from "@expo/vector-icons"
 import Animated, { FadeInUp } from "react-native-reanimated"
 import { useDealStore } from "../../store/useDealStore"
+import { useAuthStore } from "../../store/useAuthStore"
 import { deleteReservation } from "../../services/dealService"
 import { sendNotify } from "../../services/notifyService"
 import QrTicketModal from "../../components/QrTicketModal"
 import { COLORS } from "../../constants/theme"
 
 const OrdersScreen = () => {
-    const { reservations, loading, fetchReservations, fetchDeals } = useDealStore()
+    const { user } = useAuthStore()
+    const {
+        reservations,
+        shopOrders,
+        loading,
+        fetchReservations,
+        fetchShopOrders,
+        fetchDeals
+    } = useDealStore()
+
+    const [tab, setTab] = useState("pickups")
     const [refreshing, setRefreshing] = useState(false)
     const [selectedOrder, setSelectedOrder] = useState<any>(null)
 
     useEffect(() => {
         fetchReservations()
-    }, [])
+        fetchShopOrders()
+    }, [user?.uid])
 
     const handleRefresh = async () => {
         setRefreshing(true)
         await fetchReservations()
+        await fetchShopOrders()
         setRefreshing(false)
     }
 
@@ -42,8 +55,9 @@ const OrdersScreen = () => {
                     try {
                         await deleteReservation(item)
                         await fetchReservations()
+                        await fetchShopOrders()
                         await fetchDeals()
-                        await sendNotify(
+                        sendNotify(
                             "Reservation Cancelled ❌",
                             `${item.title} pickup was cancelled.`
                         )
@@ -56,20 +70,49 @@ const OrdersScreen = () => {
         ])
     }
 
+    const activeList = tab === "pickups" ? reservations : shopOrders
+
     return (
         <View style={styles.container}>
             <View style={styles.header}>
-                <Text style={styles.title}>My Reservations 🎟️</Text>
-                <Text style={styles.sub}>Tap any order to view your scannable QR ticket</Text>
+                <View style={styles.headerTop}>
+                    <View>
+                        <Text style={styles.title}>Orders & Tickets 🎟️</Text>
+                        <Text style={styles.sub}>Tap any card to view the scannable QR ticket</Text>
+                    </View>
+                    <TouchableOpacity style={styles.refreshBtn} onPress={handleRefresh}>
+                        <Ionicons name="refresh" size={18} color="#FFFFFF" />
+                    </TouchableOpacity>
+                </View>
+
+                <View style={styles.tabRow}>
+                    <TouchableOpacity
+                        style={[styles.tabBtn, tab === "pickups" && styles.tabBtnActive]}
+                        onPress={() => setTab("pickups")}
+                    >
+                        <Text style={[styles.tabText, tab === "pickups" && styles.tabTextActive]}>
+                            My Pickups ({reservations.length})
+                        </Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                        style={[styles.tabBtn, tab === "shop" && styles.tabBtnActive]}
+                        onPress={() => setTab("shop")}
+                    >
+                        <Text style={[styles.tabText, tab === "shop" && styles.tabTextActive]}>
+                            Shop Orders ({shopOrders.length})
+                        </Text>
+                    </TouchableOpacity>
+                </View>
             </View>
 
-            {loading && reservations.length === 0 ? (
+            {loading && activeList.length === 0 ? (
                 <View style={styles.center}>
                     <ActivityIndicator size="large" color={COLORS.primary} />
                 </View>
             ) : (
                 <FlatList
-                    data={reservations}
+                    data={activeList}
                     keyExtractor={(item: any) => item.id}
                     contentContainerStyle={styles.list}
                     refreshing={refreshing}
@@ -77,9 +120,15 @@ const OrdersScreen = () => {
                     ListEmptyComponent={
                         <View style={styles.emptyBox}>
                             <Ionicons name="receipt-outline" size={52} color={COLORS.textMuted} />
-                            <Text style={styles.emptyTitle}>No Reserved Packs Yet</Text>
+                            <Text style={styles.emptyTitle}>
+                                {tab === "pickups"
+                                    ? "No Reserved Packs Yet"
+                                    : "No Customer Orders Yet"}
+                            </Text>
                             <Text style={styles.emptySub}>
-                                Browse deals on Home and reserve a food pack to get your pickup ticket.
+                                {tab === "pickups"
+                                    ? "Browse deals on Home and reserve a food pack."
+                                    : "When customers reserve your posted deals, their orders appear here."}
                             </Text>
                         </View>
                     }
@@ -97,7 +146,11 @@ const OrdersScreen = () => {
                                         <Image source={{ uri: item.imageUrl }} style={styles.img} />
                                         <View style={styles.info}>
                                             <View style={styles.shopStatusRow}>
-                                                <Text style={styles.shop}>{item.shopName}</Text>
+                                                <Text style={styles.shop}>
+                                                    {tab === "shop"
+                                                        ? `Customer: ${item.customerName}`
+                                                        : item.shopName}
+                                                </Text>
                                                 <View
                                                     style={[
                                                         styles.statusBadge,
@@ -124,7 +177,8 @@ const OrdersScreen = () => {
                                                 {item.quantity || 1} pack • {item.pickupTime}
                                             </Text>
                                             <Text style={styles.price}>
-                                                Pay at Shop: Rs. {item.discountPrice}
+                                                {tab === "shop" ? "Collect: " : "Pay at Shop: "}
+                                                Rs. {item.discountPrice}
                                             </Text>
                                         </View>
                                     </View>
@@ -138,13 +192,15 @@ const OrdersScreen = () => {
                                             </View>
                                         </View>
 
-                                        <TouchableOpacity
-                                            style={styles.cancelBtn}
-                                            onPress={() => handleCancel(item)}
-                                        >
-                                            <Ionicons name="trash-outline" size={16} color={COLORS.danger} />
-                                            <Text style={styles.cancelText}>Cancel</Text>
-                                        </TouchableOpacity>
+                                        {tab === "pickups" && (
+                                            <TouchableOpacity
+                                                style={styles.cancelBtn}
+                                                onPress={() => handleCancel(item)}
+                                            >
+                                                <Ionicons name="trash-outline" size={16} color={COLORS.danger} />
+                                                <Text style={styles.cancelText}>Cancel</Text>
+                                            </TouchableOpacity>
+                                        )}
                                     </View>
                                 </TouchableOpacity>
                             </Animated.View>
@@ -167,14 +223,44 @@ const styles = StyleSheet.create({
     container: { flex: 1, backgroundColor: COLORS.background },
     header: {
         backgroundColor: COLORS.primary,
-        paddingHorizontal: 20,
-        paddingTop: 18,
-        paddingBottom: 20,
+        paddingHorizontal: 18,
+        paddingTop: 16,
+        paddingBottom: 16,
         borderBottomLeftRadius: 24,
         borderBottomRightRadius: 24
     },
-    title: { fontSize: 23, fontWeight: "900", color: "#FFFFFF" },
-    sub: { fontSize: 13, color: "#CBD5E1", marginTop: 4 },
+    headerTop: {
+        flexDirection: "row",
+        justifyContent: "space-between",
+        alignItems: "center",
+        marginBottom: 14
+    },
+    title: { fontSize: 22, fontWeight: "900", color: "#FFFFFF" },
+    sub: { fontSize: 12, color: "#CBD5E1", marginTop: 3 },
+    refreshBtn: {
+        width: 38,
+        height: 38,
+        borderRadius: 19,
+        backgroundColor: "rgba(255,255,255,0.16)",
+        justifyContent: "center",
+        alignItems: "center"
+    },
+    tabRow: {
+        flexDirection: "row",
+        backgroundColor: "rgba(255,255,255,0.14)",
+        borderRadius: 16,
+        padding: 4,
+        gap: 6
+    },
+    tabBtn: {
+        flex: 1,
+        paddingVertical: 9,
+        borderRadius: 12,
+        alignItems: "center"
+    },
+    tabBtnActive: { backgroundColor: COLORS.accent },
+    tabText: { color: "#E2E8F0", fontSize: 13, fontWeight: "700" },
+    tabTextActive: { color: "#FFFFFF", fontWeight: "900" },
     center: { flex: 1, justifyContent: "center", alignItems: "center" },
     list: { padding: 16 },
     card: {

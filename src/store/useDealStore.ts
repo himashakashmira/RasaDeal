@@ -1,9 +1,10 @@
 import { create } from "zustand"
-import { getAllDeals, getMyReservations, getMyShop } from "../services/dealService"
+import { getAllDeals, getMyReservations, getMyShop, getShopOrders } from "../services/dealService"
 
 export const useDealStore = create<any>((set) => ({
     deals: [],
     reservations: [],
+    shopOrders: [],
     myShop: null,
     loading: false,
     error: null,
@@ -31,6 +32,15 @@ export const useDealStore = create<any>((set) => ({
             set({ error: "Failed to load reservations." })
         } finally {
             set({ loading: false })
+        }
+    },
+
+    fetchShopOrders: async () => {
+        try {
+            const res = await getShopOrders()
+            set({ shopOrders: res })
+        } catch (err) {
+            console.error(err)
         }
     },
 
