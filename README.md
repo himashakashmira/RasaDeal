@@ -115,7 +115,7 @@ npx expo start
 
 ## 📦 Android APK Build
 
-This project uses **Expo Application Services (EAS)** to generate the installable Android APK:
+This project uses **Expo Application Services (EAS)** to generate the installable Android APK: 
 
 ```bash
 npm install -g eas-cli
@@ -123,7 +123,7 @@ eas login
 eas build -p android --profile preview
 ```
 
-- **Download APK:** *( )*
+- **Download APK:** *( https://github.com/himashakashmira/RasaDeal/releases/download/v1.0.0/RasaDeal-v1.0.apk )*
 
 ---
 
