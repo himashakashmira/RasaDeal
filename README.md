@@ -1,4 +1,14 @@
-# 🥐 RasaDeal — Surplus Food Rescue & Discount Deals App
+<p align="center">
+  <img src="./assets/images/logo1.png" alt="RasaDeal Logo" width="220" />
+</p>
+
+<h1 align="center">RasaDeal — Surplus Food Rescue & Discount Deals App</h1>
+
+<p align="center">
+  <strong>Good Food. Great Deals.</strong> • Cross-Platform Mobile App built with React Native (Expo) & Firebase
+</p>
+
+---
 
 **RasaDeal** is a cross-platform mobile application built with **React Native (Expo)** for the **ITS 2127 - Advanced Mobile Developer** final examination assignment at **IJSE (GDSE)**.
 
